@@ -149,7 +149,7 @@ import psycopg
 
 DATABASE_URL = os.getenv(
     "DATABASE_URL",
-    "postgresql://postgres:<YOUR_PASSWORD>@localhost:5432/taskdb"
+    "postgresql://postgres:Sumit******@localhost:5432/taskdb"
 )
 
 

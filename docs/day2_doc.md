@@ -1,223 +1,329 @@
-# Task Management API
-## Day 2 — Dockerizing the Application
+# TaskFlow — Milestone 2: Dockerizing the Full-Stack Application
 
-> **Project:** Automated Application Deployment with Docker & GitHub Actions  
-> **Milestone:** 2 — Dockerize the Application  
-> **Date:** December 6, 2026  
-> **Status:** Docker image builds successfully, standalone container tested, Docker Compose running FastAPI and PostgreSQL, and persistence verified.
+**Project:** Automated Application Deployment with Docker & GitHub Actions  
+**Milestone:** 2 — Full-Stack Containerization  
+**Status:** React frontend, FastAPI backend, and PostgreSQL containers running successfully  
+**Local application URL:** `http://localhost:8080`
 
 ---
 
-## 1. Overview
+# 1. Milestone Overview
 
-Today, we took the working FastAPI + PostgreSQL application and packaged it into two Docker containers:
+## What did we accomplish?
 
-1. **App container:** Runs the FastAPI application.
-2. **Database container:** Runs PostgreSQL.
+Initially, our application consisted of a FastAPI backend connected to PostgreSQL, with a basic frontend.
 
-We connected both containers using Docker Compose.
+We have now upgraded the frontend to React and containerized the entire application using Docker.
 
-Previously, the application ran directly on the local machine. Now, it runs using:
+The application consists of three services:
 
-```bash
-docker compose up -d
+| Container | Technology | Responsibility |
+|---|---|---|
+| `frontend` | React + Nginx | Builds and serves the frontend, forwards API requests |
+| `app` | FastAPI | Handles application logic and API requests |
+| `db` | PostgreSQL 16 | Stores application data |
+
+All three services are managed through Docker Compose.
+
+The browser communicates with only one publicly published service: the frontend container.
+
+The frontend's Nginx server forwards API requests to FastAPI. FastAPI communicates with PostgreSQL through the internal Docker network.
+
+**Why is this architecture useful?**
+
+- Each component has its own container.
+- Each service has a clearly defined responsibility.
+- Containers communicate through Docker networking.
+- Database credentials are provided through environment variables.
+- Database records survive container recreation through persistent storage.
+- Only the frontend publishes a host port.
+- The architecture resembles how a containerized application can be deployed in production.
+
+## What we deliberately did not implement
+
+This milestone focuses on containerization and local orchestration.
+
+We have not yet implemented:
+
+- AWS EC2 deployment.
+- GitHub Actions CI/CD.
+- Docker Hub image publishing.
+- Trivy vulnerability scanning.
+- Automated production deployment.
+- Production HTTPS configuration.
+
+Those belong to later milestones.
+
+---
+
+# 2. Understanding the Architecture
+
+## 2.1 Before containerization
+
+Previously, the application worked approximately like this:
+
+```text
+                 Browser
+                    |
+                    |
+                    v
+              React / HTML
+                    |
+                    |
+                    v
+             FastAPI Backend
+               localhost:8000
+                    |
+                    |
+                    v
+              PostgreSQL
+               localhost:5432
 ```
 
-We also configured a named Docker volume to ensure that PostgreSQL data survives container recreation.
+The frontend communicated with the backend, and the backend communicated with PostgreSQL.
 
-### What We Accomplished
+The problem was that the application depended on services running directly on the development machine.
 
-| Task | Status |
+## 2.2 After Docker Compose
+
+Our current architecture:
+
+```text
+                         USER
+                           |
+                           v
+                       Browser
+                           |
+                           |
+                           v
+                  http://localhost:8080
+                           |
+                           v
+        +--------------------------------------+
+        |           Docker Network             |
+        |                                      |
+        |   +------------------------------+   |
+        |   |       FRONTEND CONTAINER     |   |
+        |   |                              |   |
+        |   |       React Application      |   |
+        |   |              |               |   |
+        |   |              v               |   |
+        |   |          Nginx :80           |   |
+        |   |                              |   |
+        |   |    /       -> React files    |   |
+        |   |    /tasks  -> FastAPI        |   |
+        |   |    /health -> FastAPI        |   |
+        |   |    /docs   -> FastAPI        |   |
+        |   +--------------+---------------+   |
+        |                  |                   |
+        |                  v                   |
+        |   +------------------------------+   |
+        |   |       BACKEND CONTAINER      |   |
+        |   |                              |   |
+        |   |          FastAPI             |   |
+        |   |           :8000              |   |
+        |   +--------------+---------------+   |
+        |                  |                   |
+        |                  v                   |
+        |   +------------------------------+   |
+        |   |       DATABASE CONTAINER     |   |
+        |   |                              |   |
+        |   |         PostgreSQL           |   |
+        |   |           :5432              |   |
+        |   |                              |   |
+        |   |       Persistent Volume      |   |
+        |   |            pgdata            |   |
+        |   +------------------------------+   |
+        |                                      |
+        +--------------------------------------+
+```
+
+### How does a request travel?
+
+Suppose a user creates a task.
+
+1. The browser loads the React application from `localhost:8080`.
+2. The user submits the task form.
+3. React sends a request to `/tasks`.
+4. The request reaches Nginx inside the frontend container.
+5. Nginx forwards the request to `app:8000`.
+6. FastAPI processes the request.
+7. FastAPI connects to PostgreSQL using `db:5432`.
+8. PostgreSQL stores the task.
+9. FastAPI returns the response.
+10. Nginx passes the response back to the browser.
+
+The browser does not need to know the internal address of FastAPI or PostgreSQL.
+
+This is an important architectural principle: **the frontend is the entry point, the backend handles application logic, and the database stores data.**
+
+---
+
+# 3. An Important Docker Networking Concept: localhost
+
+One of the most important things to understand when working with Docker is that every container has its own network environment.
+
+Inside a container:
+
+```text
+localhost = that particular container
+```
+
+It does not automatically refer to another container or the host computer.
+
+For example:
+
+| Where the request originates | Meaning of `localhost:8000` |
 |---|---|
-| Fixed the `$` password URL-encoding issue using `%24` | Completed |
-| Created `.dockerignore` | Completed |
-| Created single-stage `Dockerfile` | Completed |
-| Built Docker image successfully | Completed |
-| Ran image independently | Completed |
-| Verified Swagger UI inside the container | Completed |
-| Tested host PostgreSQL connectivity using `host.docker.internal` | Completed |
-| Created `docker-compose.yml` | Completed |
-| Configured FastAPI and PostgreSQL services | Completed |
-| Configured named PostgreSQL volume | Completed |
-| Added PostgreSQL health check | Completed |
-| Configured `depends_on: service_healthy` | Completed |
-| Verified database persistence | Completed |
-| Created `.env` and `.env.example` | Completed |
-| Updated `.gitignore` | Completed |
-| Moved Compose credentials into `.env` | Completed |
+| Your Windows computer | Port 8000 on your computer |
+| Frontend container | Port 8000 inside the frontend container |
+| Backend container | Port 8000 inside the backend container |
+| Database container | Port 8000 inside the database container |
 
-### What We Deliberately Did Not Do
+So how does the backend reach PostgreSQL?
 
-Today's scope was Docker packaging and orchestration only.
+Docker Compose creates an internal network and provides DNS-based service discovery.
 
-We did not work on:
+Our services are named:
 
-- AWS deployment.
-- Nginx configuration.
-- CI/CD automation.
-- Production CORS restrictions.
-- Changes to the Python application code.
-
----
-
-## 2. Architecture — Before and After Docker
-
-### 2.1 Before Docker
-
-Previously, both FastAPI and PostgreSQL were running directly on the host machine.
-
-```text
-       LOCAL MACHINE
-
-       +------------------+
-       |                  |
-       |     FastAPI      |
-       |     Uvicorn      |
-       |     Port 8000    |
-       |                  |
-       +--------+---------+
-                |
-                | localhost:5432
-                |
-                v
-       +------------------+
-       |                  |
-       |   PostgreSQL     |
-       |   Port 5432      |
-       |                  |
-       +------------------+
+```yaml
+services:
+  db:
+  app:
+  frontend:
 ```
 
-### 2.2 After Docker Compose
+Therefore:
 
-Now, both services run inside separate containers connected through a Docker-managed network.
+- `db` resolves to the PostgreSQL container.
+- `app` resolves to the FastAPI container.
+- `frontend` resolves to the frontend container.
 
-```text
-       DOCKER COMPOSE
-
-  +------------------------------------------+
-  |            Docker Network                |
-  |                                          |
-  |   +------------------+                   |
-  |   |                  |                   |
-  |   |   APP CONTAINER  |                   |
-  |   |                  |                   |
-  |   |   FastAPI        |                   |
-  |   |   Port 8000      |                   |
-  |   |                  |                   |
-  |   +--------+---------+                   |
-  |            |                             |
-  |            | db:5432                     |
-  |            |                             |
-  |            v                             |
-  |   +------------------+                   |
-  |   |                  |                   |
-  |   |   DB CONTAINER   |                   |
-  |   |                  |                   |
-  |   |   PostgreSQL 16  |                   |
-  |   |   Port 5432      |                   |
-  |   |                  |                   |
-  |   +--------+---------+                   |
-  |            |                             |
-  |            v                             |
-  |       Named Volume                       |
-  |          pgdata                          |
-  |                                          |
-  +------------------------------------------+
-
-          |
-          |
-          v
-     HOST MACHINE
-     Port 8000
-          |
-          v
-      Web Browser
-```
-
-### Important Concept: Container Networking
-
-Inside a Docker container, `localhost` refers to the container itself, not the host machine or another container.
-
-Therefore, the FastAPI container cannot connect to PostgreSQL using:
-
-```text
-localhost:5432
-```
-
-Instead, Docker Compose provides service-name-based DNS.
-
-Our database service is named `db`, so FastAPI connects using:
+The backend connects to PostgreSQL using:
 
 ```text
 db:5432
 ```
 
-The database URL inside the application container becomes:
+The frontend's Nginx connects to FastAPI using:
 
 ```text
-postgresql://postgres:<PASSWORD>@db:5432/taskdb
+app:8000
 ```
 
-**Key takeaway:** The Python code does not need to change. Only the database configuration changes between environments.
+This is why the service names matter.
+
+**Remember:** Inside Docker Compose, use service names to communicate between containers, not `localhost`.
 
 ---
 
-## 3. Questions Resolved — Day 1 to Day 2
+# 4. Backend Dockerfile
 
-### Q1. What should we do with PostgreSQL now that FastAPI is inside Docker?
+Our backend Dockerfile packages the FastAPI application and its Python dependencies.
 
-We should run PostgreSQL inside its own Docker container.
+Example:
 
-Both containers communicate through a shared Docker Compose network.
+```dockerfile
+FROM python:3.12-slim
 
-The host machine's PostgreSQL instance is no longer required by the Compose application.
+WORKDIR /app
 
-### Q2. When do we change `DATABASE_URL`, `os.getenv()`, and CORS?
+COPY requirements.txt .
 
-The same Python application can run in different environments by changing its configuration.
+RUN pip install --no-cache-dir -r requirements.txt
 
-| Environment | DATABASE_URL Source | CORS Configuration |
-|---|---|---|
-| Local development | Default fallback in `database.py` | Wildcard for local development |
-| Docker Compose | Environment variables from `.env` | Unchanged |
-| AWS deployment | `.env` on EC2 | Restrict appropriately |
-| CI/CD | Server environment configuration | Same as AWS |
+COPY main.py database.py ./
 
-Our existing Python configuration:
+EXPOSE 8000
 
-```python
-DATABASE_URL = os.getenv(
-    "DATABASE_URL",
-    "postgresql://postgres:<PASSWORD>@localhost:5432/taskdb"
-)
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
 ```
 
-This pattern allows the same application code to run locally, inside Docker, and on AWS.
+## Understanding each instruction
 
-Only the source of the environment variable changes.
+### `FROM python:3.12-slim`
 
-### Q3. Why do we still need a Dockerfile if Docker Compose can pull images?
+Specifies the base image.
 
-Because our application is custom code.
+We need Python to execute FastAPI.
 
-**PostgreSQL:**
+The `slim` variant is smaller than the full Python image because it contains fewer additional operating-system packages.
 
-We can directly use the official image:
+Why does image size matter?
 
-```yaml
-image: postgres:16-alpine
+- Smaller images are faster to transfer.
+- They generally require less storage.
+- They can reduce deployment time.
+- They may contain fewer unnecessary packages.
+
+### `WORKDIR /app`
+
+Sets the working directory inside the container.
+
+All subsequent relative paths are interpreted from `/app`.
+
+Without it, Docker uses its default working directory.
+
+### `COPY requirements.txt .`
+
+Copies the dependency file into the container.
+
+Why copy this file before the application code?
+
+Docker uses layers when building images.
+
+If the dependencies have not changed, Docker can reuse the previous dependency-installation layer instead of installing everything again.
+
+This is called **Docker layer caching**.
+
+### `RUN pip install --no-cache-dir -r requirements.txt`
+
+Installs Python dependencies.
+
+`--no-cache-dir` prevents pip from keeping its download cache in the final image.
+
+This helps reduce unnecessary image contents.
+
+### `COPY main.py database.py ./`
+
+Copies our application files into `/app`.
+
+Because our Compose build context is `./backend`, these files are available at the root of the container's working directory.
+
+### `EXPOSE 8000`
+
+Documents the port used by the application.
+
+Important: `EXPOSE` does not publish the port to the host. Host port publishing is configured separately in Docker Compose.
+
+### `CMD`
+
+```dockerfile
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
 ```
 
-Docker pulls it from Docker Hub.
+Starts the FastAPI application.
 
-**FastAPI:**
+- `uvicorn` starts the ASGI server.
+- `main:app` means the `app` object inside `main.py`.
+- `--host 0.0.0.0` allows the server to listen on the container's network interfaces.
+- `--port 8000` selects the application port.
 
-Our application does not have a pre-built public image containing our code.
+Why not `127.0.0.1`?
 
-We need to define how its image should be constructed using a Dockerfile.
+Because that would make Uvicorn listen only on the container's loopback interface. Other containers would not be able to reach it through the Docker network.
 
-Docker Compose uses:
+### Why is the backend Dockerfile single-stage?
+
+The backend does not currently need a separate compilation stage.
+
+A simple Python image can install the dependencies and run the application.
+
+A multi-stage build would add complexity without providing much benefit for our current backend.
+
+## Important: Build context and CMD must match
+
+Our Compose configuration uses:
 
 ```yaml
 build:
@@ -225,314 +331,835 @@ build:
   dockerfile: Dockerfile
 ```
 
-This tells Compose to build our custom FastAPI image.
+Therefore, Docker sees the contents of `backend/` as the build context.
 
-**Remember:**
+With the example `COPY` instructions, the container receives:
 
-- Dockerfile defines how an image is built.
-- Docker Compose defines how multiple containers are configured and run.
+```text
+/app/
+├── main.py
+└── database.py
+```
+
+That is why the startup command is:
+
+```text
+uvicorn main:app
+```
+
+If the build context were the repository root and the files were copied under `/app/backend/`, the module path would need to change.
+
+Always keep these three things consistent:
+
+1. Build context.
+2. Dockerfile COPY paths.
+3. Uvicorn module path.
 
 ---
 
-## 4. Standalone Container Testing
+# 5. Frontend Dockerfile — Multi-Stage Build
 
-Before creating Docker Compose, we tested the FastAPI image independently.
+This is an important part of the project because our frontend is now a React application built using Vite.
 
-For this learning step, the container connected to PostgreSQL running on the host machine.
-
-### Command
-
-```bash
-docker run --rm -p 8000:8000 \
-  --add-host=host.docker.internal:host-gateway \
-  -e "DATABASE_URL=postgresql://postgres:<URL_ENCODED_PASSWORD>@host.docker.internal:5432/taskdb" \
-  task_app_backend:1.0
-```
-
-### Understanding the Flags
-
-| Flag | Purpose |
-|---|---|
-| `--rm` | Automatically removes the container after it stops |
-| `-p 8000:8000` | Maps host port 8000 to container port 8000 |
-| `--add-host` | Maps `host.docker.internal` to the Docker host gateway |
-| `-e` | Defines an environment variable inside the container |
-| `DATABASE_URL` | Supplies the PostgreSQL connection string |
-| `task_app_backend:1.0` | Specifies the image and tag |
-
-### Why `host.docker.internal`?
-
-Containers normally have their own network environments.
-
-To connect to PostgreSQL running directly on the host, we need a way for the container to reach the host machine.
-
-On Linux, `host.docker.internal` is not always available automatically.
-
-This flag provides the mapping:
-
-```bash
---add-host=host.docker.internal:host-gateway
-```
-
-This was a temporary learning and debugging technique.
-
-The final solution is to run PostgreSQL as another container and connect through the Compose network.
-
-### Verification
-
-We opened:
-
-```text
-http://localhost:8000/docs
-```
-
-Swagger UI loaded successfully and the API endpoints were reachable.
-
-### What This Test Proved
-
-- The Dockerfile builds correctly.
-- The FastAPI application starts inside Docker.
-- Uvicorn serves requests correctly.
-- The application can connect to PostgreSQL when networking is configured.
-
-This allowed us to isolate application-image problems from container-networking problems before introducing Compose.
-
----
-
-## 5. Dockerfile
-
-Our Dockerfile defines how to package the FastAPI application.
-
-### Current Dockerfile
+Our frontend Dockerfile:
 
 ```dockerfile
-FROM python:3.12-slim
+FROM node:22-alpine
 
 WORKDIR /app
 
-COPY requirements.txt .
+COPY package*.json ./
 
-RUN pip install --no-cache-dir -r requirements.txt
+RUN npm ci
 
-COPY main.py database.py ./
+COPY . .
 
-EXPOSE 8000
+RUN npm run build
 
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+FROM nginx:alpine
+
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+
+COPY --from=0 /app/dist /usr/share/nginx/html
+
+EXPOSE 80
 ```
 
-### Understanding Each Instruction
+Let's understand it carefully.
 
-| Instruction | Purpose |
-|---|---|
-| `FROM` | Defines the base image |
-| `WORKDIR` | Sets the working directory inside the image |
-| `COPY` | Copies files into the image |
-| `RUN` | Executes commands during image building |
-| `EXPOSE` | Documents the application's listening port |
-| `CMD` | Defines the default container startup command |
+## 5.1 Why does the frontend need Node.js?
 
-### 5.1 Base Image
+React applications are generally developed using JavaScript modules, packages, and development tools.
 
-```dockerfile
-FROM python:3.12-slim
+Our source code is not necessarily ready to be served directly by a production web server.
+
+Vite processes the application and generates optimized static files.
+
+The command:
+
+```bash
+npm run build
 ```
 
-We use Python 3.12 slim instead of the full Python image.
-
-Reasons:
-
-- Smaller image size.
-- Less unnecessary software.
-- Faster image transfer.
-- Reduced storage requirements.
-
-### 5.2 Working Directory
-
-```dockerfile
-WORKDIR /app
-```
-
-Sets `/app` as the working directory inside the container.
-
-Subsequent commands execute relative to this directory.
-
-### 5.3 Dependency Installation
-
-```dockerfile
-COPY requirements.txt .
-
-RUN pip install --no-cache-dir -r requirements.txt
-```
-
-We copy `requirements.txt` before copying application code.
-
-**Why? Docker Layer Caching**
-
-Docker caches build layers.
-
-If we modify only `main.py`, the dependencies have not changed.
-
-Docker can reuse the previously installed dependency layer instead of reinstalling everything.
-
-This makes rebuilds faster.
-
-`--no-cache-dir` prevents pip from storing unnecessary package download caches inside the image.
-
-### 5.4 Copy Application Files
-
-```dockerfile
-COPY main.py database.py ./
-```
-
-Copies the application files into `/app`.
-
-Our current build context is `./backend`, so the files are located directly inside the image's `/app` directory.
-
-### 5.5 Expose Port
-
-```dockerfile
-EXPOSE 8000
-```
-
-Documents that the application listens on port 8000.
-
-Important: `EXPOSE` does not publish the port to the host.
-
-Port publishing happens through `docker run -p` or the Compose `ports` configuration.
-
-### 5.6 Start Uvicorn
-
-```dockerfile
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
-```
-
-The important part is:
+typically creates:
 
 ```text
---host 0.0.0.0
+dist/
+├── index.html
+└── assets/
+    ├── index-xxxx.js
+    └── index-xxxx.css
 ```
 
-Uvicorn normally binds to `127.0.0.1`.
+These are the files that the browser actually downloads.
 
-Inside a container, that would make the application inaccessible through the container's external network interface.
+Node.js and npm are needed to build the application.
 
-Binding to `0.0.0.0` allows connections through all container network interfaces.
+However, we do not need Node.js to serve the resulting static files.
 
-### 5.7 Why a Single-Stage Build?
+Nginx can serve them.
 
-We deliberately used a single-stage Docker build.
+That leads to multi-stage builds.
 
-A multi-stage build is useful when an application has a separate build process, such as compiling binaries or building frontend assets.
+## 5.2 Why are there two `FROM` instructions?
 
-Our current Python application does not need that complexity.
+```dockerfile
+FROM node:22-alpine
+```
 
-A single-stage build is appropriate for this project.
+This is the build stage.
 
-### Important Note: Dockerfile CMD and Build Context
+It provides:
 
-Our current configuration assumes:
+- Node.js.
+- npm.
+- Dependencies.
+- React source code.
+- Vite build tools.
+
+Its responsibility is to generate the production frontend files.
+
+Then:
+
+```dockerfile
+FROM nginx:alpine
+```
+
+This starts a completely new image stage.
+
+It provides a lightweight Nginx server that serves the generated files.
+
+Its responsibility is to run the frontend.
+
+### Why not run Node.js in production?
+
+We could use Node.js as the runtime, but it would mean keeping unnecessary tools and files in the final image.
+
+We only need the static `dist/` directory and a web server.
+
+Multi-stage builds let us leave the build environment behind.
+
+<text>Build stage</text>
+
+```text
+node:22-alpine
+      |
+      v
+npm ci
+      |
+      v
+React source code
+      |
+      v
+npm run build
+      |
+      v
+/app/dist
+```
+
+<text>Final runtime stage</text>
+
+```text
+nginx:alpine
+      |
+      v
+Copy /app/dist
+      |
+      v
+/usr/share/nginx/html
+      |
+      v
+Serve frontend
+```
+
+The final image does not need to contain the Node.js build environment.
+
+This generally produces a smaller and simpler runtime image.
+
+## 5.3 What is `npm ci`?
+
+```dockerfile
+RUN npm ci
+```
+
+This installs the JavaScript dependencies defined by the project's lock file.
+
+There are two commands worth understanding:
+
+| `npm install` | `npm ci` |
+|---|---|
+| Commonly used during development | Designed for clean, repeatable installs |
+| Can update the lock file | Does not update the lock file |
+| Resolves dependency versions | Uses the versions recorded in the lock file |
+| Can tolerate some lock-file differences | Fails if the lock file is missing or inconsistent |
+
+Why is `npm ci` useful in Docker and CI/CD?
+
+Imagine that you build the frontend today and another engineer builds it next week.
+
+You want both builds to install the same dependency versions.
+
+The `package-lock.json` file records the resolved dependency tree.
+
+`npm ci` installs according to that lock file.
+
+This makes builds more predictable and repeatable.
+
+**Important:** `npm ci` requires a valid `package-lock.json`. That is why we copy the package files first.
+
+## 5.4 Why do we copy package files before the source code?
+
+```dockerfile
+COPY package*.json ./
+
+RUN npm ci
+
+COPY . .
+```
+
+This is an example of Docker layer caching.
+
+Imagine you change only `src/App.jsx`.
+
+The dependency files have not changed, so Docker can reuse the layer where `npm ci` ran.
+
+It only needs to copy the changed source files and run the build again.
+
+If we copied everything before installing dependencies, normal source-code changes could invalidate the dependency layer unnecessarily.
+
+The order is intentional.
+
+## 5.5 What does `COPY . .` do?
+
+```dockerfile
+COPY . .
+```
+
+Copies the frontend project files into the working directory inside the build stage.
+
+This includes the React source code, Vite configuration, and other files required by the build.
+
+The `.dockerignore` file should prevent unnecessary content, such as local `node_modules/`, `.env` files, and old `dist/` output, from entering the build context.
+
+## 5.6 What does `npm run build` do?
+
+```dockerfile
+RUN npm run build
+```
+
+Runs the build script defined in `package.json`.
+
+For a typical Vite project, this runs:
+
+```bash
+vite build
+```
+
+The output is generated in:
+
+```text
+/app/dist
+```
+
+That is the directory we copy into the final Nginx image.
+
+## 5.7 Why `COPY --from=0`?
+
+```dockerfile
+COPY --from=0 /app/dist /usr/share/nginx/html
+```
+
+This is one of the most important multi-stage Docker instructions.
+
+`--from=0` means:
+
+> Copy files from the first build stage.
+
+The first `FROM` instruction creates stage index `0`.
+
+The second `FROM` instruction creates stage index `1`.
+
+So Docker copies the generated frontend files from the first stage into the second stage.
+
+The source:
+
+```text
+/app/dist
+```
+
+The destination:
+
+```text
+/usr/share/nginx/html
+```
+
+Nginx uses `/usr/share/nginx/html` as its default static-file directory.
+
+## 5.8 Why is there no `AS run`?
+
+You may have seen Dockerfiles such as:
+
+```dockerfile
+FROM node:22-alpine AS builder
+```
+
+The `AS builder` part gives the build stage a name.
+
+Our Dockerfile does not name its first stage, so Docker automatically numbers it.
+
+That is why this works:
+
+```dockerfile
+COPY --from=0 ...
+```
+
+We could instead write:
+
+```dockerfile
+FROM node:22-alpine AS builder
+
+# Build instructions...
+
+FROM nginx:alpine AS runtime
+
+COPY --from=builder /app/dist /usr/share/nginx/html
+```
+
+Both approaches work.
+
+The names `builder` and `runtime` are labels used to refer to stages. They are not special mandatory keywords.
+
+Why is there no `AS run` in the original Dockerfile?
+
+Because the final stage does not need to be referenced by a later stage. It is automatically the final image produced by the Docker build.
+
+Naming it `runtime` is optional.
+
+**Recommended style:** Naming the builder stage makes the Dockerfile easier to understand, especially when projects grow.
+
+## 5.9 What does `EXPOSE 80` mean?
+
+```dockerfile
+EXPOSE 80
+```
+
+Documents that Nginx listens on port 80 inside the container.
+
+It does not publish port 80 on the host.
+
+This is done through Compose:
 
 ```yaml
-build:
-  context: ./backend
+ports:
+  - "8080:80"
 ```
-
-Therefore:
-
-```dockerfile
-COPY main.py database.py ./
-```
-
-places the files at:
-
-```text
-/app/main.py
-/app/database.py
-```
-
-The startup command must consequently use:
-
-```dockerfile
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
-```
-
-If we later change the build context to the repository root, the files may instead be located at:
-
-```text
-/app/backend/main.py
-/app/backend/database.py
-```
-
-In that case, the startup command must be adjusted:
-
-```dockerfile
-CMD ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000"]
-```
-
-**The build context, COPY instructions, and Uvicorn import path must always agree.**
-
-We still have an open item to verify which layout the current running image actually uses.
 
 ---
 
-## 6. `.dockerignore`
+# 6. VITE_API_URL — Understanding the Frontend API Address
 
-The `.dockerignore` file is located inside the Docker build context:
+Inside our frontend JavaScript:
+
+```javascript
+const API_URL = import.meta.env.VITE_API_URL || "";
+```
+
+This line is important because it allows the same frontend code to work with different API deployment environments.
+
+## 6.1 What is `import.meta.env`?
+
+Vite provides environment variables through:
+
+```javascript
+import.meta.env
+```
+
+Vite exposes variables beginning with:
 
 ```text
-backend/
-├── Dockerfile
-├── main.py
-├── database.py
-├── requirements.txt
-└── .dockerignore
+VITE_
 ```
 
-### Current Configuration
+For example:
 
-```dockerignore
-__pycache__/
-*.pyc
-.pytest_cache/
-.env
+```text
+VITE_API_URL
 ```
 
-### Why Do We Need It?
+Vite replaces these values in the frontend bundle during the build process.
 
-Docker sends the build context to the Docker daemon during image building.
+This means they are not automatically read from the container environment every time a user opens the website.
 
-Without `.dockerignore`, unnecessary files may be included.
+They are generally **build-time configuration**.
 
-| File / Directory | Reason to Exclude |
+## 6.2 What does `|| ""` mean?
+
+Consider:
+
+```javascript
+const API_URL = import.meta.env.VITE_API_URL || "";
+```
+
+This means:
+
+- If `VITE_API_URL` contains a value, use that value.
+- If it is undefined or empty, use an empty string.
+
+For example:
+
+| VITE_API_URL | Result |
 |---|---|
-| `__pycache__/` | Python cache files |
-| `*.pyc` | Compiled Python files |
-| `.pytest_cache/` | Test cache |
-| `.env` | Prevent secrets from entering the image |
+| `https://api.example.com` | `https://api.example.com` |
+| `http://localhost:8000` | `http://localhost:8000` |
+| Empty | `""` |
+| Undefined | `""` |
 
-A particularly important rule:
+## 6.3 Why do we want an empty value?
 
-**Never copy `.env` into a Docker image.**
+Because we are using Nginx as a reverse proxy.
 
-Anyone who can inspect the image may be able to extract files included in its layers.
+When the frontend makes this request:
 
-`.gitignore` and `.dockerignore` solve different problems:
+```javascript
+fetch(`${API_URL}/tasks`)
+```
 
-- `.gitignore` controls what Git tracks.
-- `.dockerignore` controls what enters the Docker build context.
+If `API_URL` is empty, the request becomes:
 
-Both are necessary.
+```javascript
+fetch("/tasks")
+```
+
+This is a relative URL.
+
+The browser sends the request to the same origin from which it loaded the frontend.
+
+For our local application:
+
+```text
+http://localhost:8080/
+```
+
+The API request becomes:
+
+```text
+http://localhost:8080/tasks
+```
+
+Nginx receives that request and forwards it to:
+
+```text
+http://app:8000/tasks
+```
+
+The browser does not need to know that `app:8000` exists.
+
+## 6.4 Why not hardcode `127.0.0.1:8000`?
+
+Consider this old frontend configuration:
+
+```javascript
+const API_URL = "http://127.0.0.1:8000";
+```
+
+When a visitor opens the website from their own computer, the browser interprets `127.0.0.1` as the visitor's own machine.
+
+It does not mean the EC2 server or the Docker backend.
+
+That is why hardcoding localhost is unsuitable for a deployed frontend.
+
+Using relative API URLs avoids that problem when Nginx routes the API requests.
+
+## 6.5 Do we need to add ARG to the Dockerfile?
+
+The Dockerfile we currently have does not include an `ARG` instruction.
+
+That is fine if we always want to use relative API paths.
+
+The line:
+
+```javascript
+const API_URL = import.meta.env.VITE_API_URL || "";
+```
+
+will fall back to an empty string if no Vite variable is supplied.
+
+However, if we want to make the API URL configurable during the Docker build, we can add:
+
+```dockerfile
+FROM node:22-alpine
+
+WORKDIR /app
+
+COPY package*.json ./
+
+RUN npm ci
+
+COPY . .
+
+ARG VITE_API_URL=""
+
+ENV VITE_API_URL=$VITE_API_URL
+
+RUN npm run build
+
+FROM nginx:alpine
+
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+
+COPY --from=0 /app/dist /usr/share/nginx/html
+
+EXPOSE 80
+```
+
+What do these instructions mean?
+
+**ARG**
+
+```dockerfile
+ARG VITE_API_URL=""
+```
+
+Defines a build argument.
+
+It can be supplied when building the image.
+
+**ENV**
+
+```dockerfile
+ENV VITE_API_URL=$VITE_API_URL
+```
+
+Makes the value available as an environment variable in the build stage.
+
+Vite reads it when `npm run build` runs.
+
+**Why is the default empty?**
+
+Because our architecture uses relative paths and Nginx reverse proxying.
+
+We do not need to configure a separate public API URL.
+
+In Compose, we can explicitly pass:
+
+```yaml
+frontend:
+  build:
+    context: ./frontend
+    args:
+      VITE_API_URL: ""
+```
+
+If we omit the argument and the Dockerfile defines an empty default, the result is still the same.
+
+**Important:** Vite configuration is baked into the built JavaScript. Changing a container environment variable after the image has been built does not automatically change the already-generated frontend bundle.
+
+If we later use a different API domain, we must rebuild with the appropriate build argument, or implement a separate runtime configuration mechanism.
+
+For our current project, an empty value and relative API paths are the simplest approach.
 
 ---
 
-## 7. Docker Compose
+# 7. Nginx Configuration — Serving React and Forwarding API Requests
 
-Docker Compose allows us to manage multiple related containers through one YAML configuration.
+Our frontend container uses Nginx.
 
-Instead of manually running separate `docker run` commands, we define the services in `docker-compose.yml`.
+Nginx has two responsibilities:
 
-### Current Configuration
+1. Serve the built React application.
+2. Forward API requests to FastAPI.
+
+Our configuration:
+
+```nginx
+server {
+    listen 80;
+
+    location / {
+        root /usr/share/nginx/html;
+        index index.html;
+        try_files $uri $uri/ /index.html;
+    }
+
+    location /tasks {
+        proxy_pass http://app:8000/tasks;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+
+    location /health {
+        proxy_pass http://app:8000/health;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+
+    location /docs {
+        proxy_pass http://app:8000/docs;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+
+    location /openapi.json {
+        proxy_pass http://app:8000/openapi.json;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+}
+```
+
+## 7.1 What is a reverse proxy?
+
+A reverse proxy receives requests from clients and forwards them to another server.
+
+In our case:
+
+```text
+Browser
+   |
+   v
+Nginx
+   |
+   v
+FastAPI
+```
+
+The browser sends requests to Nginx.
+
+Nginx decides whether to serve a static file or forward the request to FastAPI.
+
+The browser does not directly communicate with the backend container.
+
+## 7.2 Understanding `server`
+
+```nginx
+server {
+    listen 80;
+}
+```
+
+Defines an Nginx server block.
+
+`listen 80` means Nginx listens on port 80 inside the frontend container.
+
+Docker Compose maps the host port 8080 to this port.
+
+## 7.3 Understanding `location /`
+
+```nginx
+location / {
+    root /usr/share/nginx/html;
+    index index.html;
+    try_files $uri $uri/ /index.html;
+}
+```
+
+This block handles requests for the frontend.
+
+**root**
+
+```nginx
+root /usr/share/nginx/html;
+```
+
+Tells Nginx where the frontend files are stored.
+
+Remember, our Dockerfile copied:
+
+```text
+/app/dist
+```
+
+to:
+
+```text
+/usr/share/nginx/html
+```
+
+**index**
+
+```nginx
+index index.html;
+```
+
+Specifies the default file served when a directory is requested.
+
+**try_files**
+
+```nginx
+try_files $uri $uri/ /index.html;
+```
+
+This is particularly useful for React applications that use client-side routing.
+
+Imagine the browser requests:
+
+```text
+http://localhost:8080/dashboard
+```
+
+Nginx checks whether the requested file or directory exists.
+
+If it does not exist, Nginx serves `index.html`.
+
+React then interprets the `/dashboard` route.
+
+Without this fallback, refreshing a React route could return a 404 even though the route works when navigating inside the application.
+
+## 7.4 Understanding `location /tasks`
+
+```nginx
+location /tasks {
+    proxy_pass http://app:8000/tasks;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+}
+```
+
+This block handles API requests.
+
+**proxy_pass**
+
+```nginx
+proxy_pass http://app:8000/tasks;
+```
+
+Forwards the request to the backend service.
+
+Notice:
+
+```text
+app:8000
+```
+
+`app` is the Compose service name.
+
+Docker's internal DNS resolves that name to the backend container.
+
+The backend does not need to publish port 8000 to the host for this communication to work.
+
+**proxy_set_header Host $host**
+
+Preserves the original request's Host header.
+
+**proxy_set_header X-Real-IP $remote_addr**
+
+Passes the originating client's IP address to the backend.
+
+Without this, the backend may see the proxy as the immediate source of the connection.
+
+The `/health`, `/docs`, and `/openapi.json` blocks perform the same general forwarding role.
+
+### A simpler proxy_pass pattern to consider
+
+For our API paths, we can also use:
+
+```nginx
+location /tasks {
+    proxy_pass http://app:8000;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+```
+
+Without a URI suffix on `proxy_pass`, Nginx passes the original request URI through.
+
+For example:
+
+```text
+/tasks/5
+```
+
+is forwarded as:
+
+```text
+http://app:8000/tasks/5
+```
+
+This avoids accidental path-rewriting confusion.
+
+Use one consistent configuration style and test the actual routes after changing it.
+
+## 7.5 Why are `/docs` and `/openapi.json` included?
+
+FastAPI provides automatic API documentation.
+
+The Swagger UI is available at:
+
+```text
+/docs
+```
+
+It retrieves the API schema from:
+
+```text
+/openapi.json
+```
+
+If these routes are proxied through Nginx, the documentation remains available through the same frontend origin.
+
+For example:
+
+```text
+http://localhost:8080/docs
+```
+
+The browser does not need to access port 8000 directly.
+
+## 7.6 Why does frontend depend on backend health?
+
+Our frontend Compose configuration contains:
+
+```yaml
+depends_on:
+  app:
+    condition: service_healthy
+```
+
+The frontend's Nginx configuration references:
+
+```text
+app:8000
+```
+
+If Nginx tries to resolve an unavailable upstream service during startup, it may fail to load its configuration.
+
+Waiting for the backend health check reduces this startup problem.
+
+For this simple Compose deployment, we use a health dependency so the backend is ready before the frontend starts.
+
+Note that `depends_on` controls startup ordering. It is not a complete runtime recovery mechanism if a service becomes unhealthy later.
+
+---
+
+# 8. Docker Compose — Managing All Three Containers
+
+Docker Compose lets us define the application's services in one YAML file.
+
+Instead of manually creating three containers and connecting them, we describe the architecture once.
+
+Our Compose configuration:
 
 ```yaml
 services:
@@ -558,9 +1185,6 @@ services:
       context: ./backend
       dockerfile: Dockerfile
 
-    ports:
-      - "8000:8000"
-
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
 
@@ -568,130 +1192,75 @@ services:
       db:
         condition: service_healthy
 
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health')\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: ""
+
+    ports:
+      - "8080:80"
+
+    depends_on:
+      app:
+        condition: service_healthy
+
 volumes:
   pgdata:
 ```
 
-### 7.1 Database Service
+The `args` section is optional if the Dockerfile uses the empty default for `VITE_API_URL`. Include it if we want the build argument explicitly documented.
+
+## 8.1 Understanding the `services` section
+
+```yaml
+services:
+```
+
+Defines the containers that make up our application.
+
+We define three services:
+
+- `db`
+- `app`
+- `frontend`
+
+Compose creates the containers and a default network for these services.
+
+## 8.2 Database service
 
 ```yaml
 db:
   image: postgres:16-alpine
-
-  environment:
-    POSTGRES_USER: ${POSTGRES_USER}
-    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-    POSTGRES_DB: ${POSTGRES_DB}
-
-  volumes:
-    - pgdata:/var/lib/postgresql/data
 ```
 
-The `db` service runs PostgreSQL.
+We use the official PostgreSQL image rather than writing a database Dockerfile ourselves.
 
-| Configuration | Purpose |
-|---|---|
-| `image` | Uses the official PostgreSQL image |
-| `POSTGRES_USER` | Initial database user |
-| `POSTGRES_PASSWORD` | Initial database password |
-| `POSTGRES_DB` | Initial database name |
-| `volumes` | Persists database files |
+Why?
 
-We do not need to build a PostgreSQL image ourselves.
+PostgreSQL is already packaged and maintained as a container image.
 
-Docker pulls the official image from Docker Hub.
-
-### 7.2 App Service
+We configure it through environment variables.
 
 ```yaml
-app:
-  build:
-    context: ./backend
-    dockerfile: Dockerfile
-
-  ports:
-    - "8000:8000"
-
-  environment:
-    DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+environment:
+  POSTGRES_USER: ${POSTGRES_USER}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+  POSTGRES_DB: ${POSTGRES_DB}
 ```
 
-The `app` service builds and runs our custom FastAPI image.
+These values come from the project's `.env` file.
 
-The most important configuration is:
+This avoids placing credentials directly in the Compose file.
 
-```yaml
-DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
-```
-
-Notice:
-
-```text
-@db:5432
-```
-
-We use `db` instead of `localhost` because `db` is the Compose service name.
-
-Docker's internal DNS resolves that name to the database container.
-
-### 7.3 Why Is PostgreSQL Port 5432 Not Published?
-
-Notice that our database service does not contain:
-
-```yaml
-ports:
-  - "5432:5432"
-```
-
-This is intentional.
-
-FastAPI communicates with PostgreSQL through the internal Docker network.
-
-The host machine does not need direct access to PostgreSQL for the application to work.
-
-This reduces unnecessary network exposure.
-
-Our FastAPI application is exposed through:
-
-```yaml
-ports:
-  - "8000:8000"
-```
-
-The browser can access the API through the host's port 8000.
-
----
-
-## 8. Health Checks and Container Startup Order
-
-One important problem in multi-container applications is startup timing.
-
-PostgreSQL may take a few seconds to initialize.
-
-If FastAPI starts immediately, it may try to connect before PostgreSQL is ready.
-
-This can produce:
-
-```text
-Connection refused
-```
-
-### 8.1 The Problem
-
-The short form of `depends_on`:
-
-```yaml
-depends_on:
-  - db
-```
-
-Only ensures that the database container starts before the application container.
-
-It does not guarantee that PostgreSQL is ready to accept connections.
-
-### 8.2 The Solution — Health Check
-
-We added:
+## 8.3 Database health check
 
 ```yaml
 healthcheck:
@@ -701,28 +1270,63 @@ healthcheck:
   retries: 10
 ```
 
-### Understanding the Configuration
+A container can be running without the service inside it being ready.
 
-| Field | Meaning |
-|---|---|
-| `test` | Command used to check PostgreSQL readiness |
-| `interval` | Time between health checks |
-| `timeout` | Maximum duration of one check |
-| `retries` | Number of failed checks before unhealthy status |
+For example, PostgreSQL may need a few seconds to initialize.
 
-The command:
+`pg_isready` checks whether PostgreSQL is accepting connections.
 
-```bash
-pg_isready -U postgres -d taskdb
+The configuration means:
+
+- Run the check every 3 seconds.
+- Allow 3 seconds for the check.
+- Retry up to 10 times before marking it unhealthy.
+
+This helps Compose determine whether the database is ready.
+
+## 8.4 Backend service
+
+```yaml
+app:
+  build:
+    context: ./backend
+    dockerfile: Dockerfile
 ```
 
-checks whether PostgreSQL is accepting connections.
+Compose builds the backend image from our Dockerfile.
 
-Exit code `0` indicates that PostgreSQL is ready.
+**context**
 
-### 8.3 Application Dependency
+Defines the directory Docker can access during the build.
 
-We also configured:
+Here, the context is the backend directory.
+
+**dockerfile**
+
+Specifies which Dockerfile to use.
+
+Next:
+
+```yaml
+environment:
+  DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+```
+
+This supplies the database connection string to FastAPI.
+
+Notice the hostname:
+
+```text
+db
+```
+
+This is the database service name.
+
+It is not `localhost`.
+
+This allows the backend container to connect to PostgreSQL through Docker networking.
+
+## 8.5 Why does the backend depend on database health?
 
 ```yaml
 depends_on:
@@ -730,96 +1334,164 @@ depends_on:
     condition: service_healthy
 ```
 
-This tells Compose not to start the application service until the database reports healthy.
+This tells Compose to wait for the database health check to pass before starting the backend.
 
-### Verification
-
-Using:
-
-```bash
-docker compose ps
-```
-
-We observed output indicating:
+The difference is:
 
 ```text
-app-1    Up
-db-1     Up (healthy)
+depends_on: db
 ```
 
-This confirmed that:
+means the dependency should be started first.
 
-- The FastAPI container was running.
-- The PostgreSQL container was healthy.
-- The application was configured to wait for database readiness.
+Whereas:
+
+```text
+condition: service_healthy
+```
+
+means Compose waits for the dependency's health check to report healthy before starting the dependent service.
+
+## 8.6 Backend health check
+
+```yaml
+healthcheck:
+  test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health')\""]
+  interval: 5s
+  timeout: 3s
+  retries: 10
+```
+
+This executes Python inside the backend container.
+
+It requests:
+
+```text
+http://localhost:8000/health
+```
+
+Why is localhost correct here?
+
+Because this health check runs inside the backend container and checks the backend itself.
+
+If the request succeeds, the command exits successfully.
+
+If it fails, Docker records a failed health check.
+
+**Important distinction:** This verifies that the `/health` endpoint responds. It does not automatically prove PostgreSQL is reachable. Our current health endpoint must actually check the database if we want the health check to represent database readiness as well.
+
+## 8.7 Frontend service
+
+```yaml
+frontend:
+  build:
+    context: ./frontend
+    dockerfile: Dockerfile
+```
+
+This tells Compose to build the React frontend image.
+
+The frontend Dockerfile has two stages:
+
+1. Node builds the React application.
+2. Nginx serves the generated static files.
+
+## 8.8 Port mapping
+
+```yaml
+ports:
+  - "8080:80"
+```
+
+This maps:
+
+```text
+Host port 8080 → Container port 80
+```
+
+When we open:
+
+```text
+http://localhost:8080
+```
+
+Docker forwards the request to port 80 inside the frontend container.
+
+Why does the frontend publish a port while the other services do not?
+
+Because the frontend is our single entry point.
+
+The backend and database only need to communicate internally.
+
+| Service | Container port | Host port published? |
+|---|---:|---|
+| Frontend | 80 | 8080 |
+| FastAPI | 8000 | No |
+| PostgreSQL | 5432 | No |
+
+This is a better security posture than exposing every service to the host network.
 
 ---
 
-## 9. Named Volumes — PostgreSQL Persistence
+# 9. Persistent Storage — Why We Need a Named Volume
 
-Containers are designed to be replaceable.
-
-If we remove a database container, its writable container filesystem is removed too.
-
-Without persistent storage, database records can disappear when the container is recreated.
-
-We solved this using a named Docker volume.
-
-### 9.1 Volume Configuration
-
-Inside the database service:
+Our database configuration contains:
 
 ```yaml
 volumes:
   - pgdata:/var/lib/postgresql/data
 ```
 
-At the bottom of the Compose file:
+And at the bottom of Compose:
 
 ```yaml
 volumes:
   pgdata:
 ```
 
-### What Does `pgdata:` Mean?
+Why do we need this?
 
-The empty top-level declaration creates a named volume using Docker's default local volume driver.
+Containers are designed to be replaceable.
 
-Docker manages the physical storage location.
+If a PostgreSQL container is removed and recreated without persistent storage, its database files may be lost.
 
-On Linux, the location is commonly under:
+A Docker volume stores the data separately from the container lifecycle.
+
+## Understanding the mount
 
 ```text
-/var/lib/docker/volumes/
+pgdata
+  |
+  v
+/var/lib/postgresql/data
+  |
+  v
+PostgreSQL database files
 ```
 
-### Why Declare the Volume Explicitly?
+The named volume is managed by Docker.
 
-It makes the volume:
+When PostgreSQL writes its data, the data is stored in the mounted volume.
 
-- Clearly identifiable.
-- Managed by the Compose project.
-- Easy to inspect.
-- Available for future configuration.
+If the container is recreated, Docker attaches the same named volume again.
 
-For our project, the empty declaration is sufficient.
+## Difference between container and volume
 
-### Named Volume vs. Bind Mount
-
-| Type | Description |
+| Container | Volume |
 |---|---|
-| Named volume | Docker manages the storage location |
-| Bind mount | Maps a specific host filesystem path into a container |
+| Runs PostgreSQL | Stores PostgreSQL data |
+| Can be removed and recreated | Can survive container removal |
+| Has a temporary writable layer | Provides persistent storage |
 
-We chose a named volume because PostgreSQL data should be managed independently of the container lifecycle.
+## Persistence test
 
-### 9.2 Persistence Test
-
-We ran:
+We performed this test:
 
 ```bash
 docker compose down
 ```
+
+This removes the containers and network created by Compose but normally keeps named volumes.
 
 Then:
 
@@ -827,55 +1499,57 @@ Then:
 docker compose up -d
 ```
 
-Our database records were still available.
+Compose recreates the services and attaches the existing volume.
 
-This demonstrated persistence across container recreation.
+The existing database records remain available.
 
-### Important Difference Between Commands
+## Destructive volume test
 
-| Command | Effect |
-|---|---|
-| `docker compose down` | Removes containers and network, preserves named volumes |
-| `docker compose down -v` | Also removes Compose-managed named volumes |
-
-### Remaining Destructive Test
-
-We have not yet performed the destructive test.
-
-To prove that the volume is responsible for persistence, we can:
+The following command is different:
 
 ```bash
 docker compose down -v
-docker compose up -d
 ```
 
-The old database data should be gone because the named volume was deleted.
+The `-v` option also removes Compose-managed named volumes.
 
-**Warning:** `down -v` is destructive. It deletes the Compose-managed database volume and its stored data.
+This destroys the database data stored in `pgdata`.
 
-Only run it when you are comfortable losing the current development database records.
+Only perform this test if you are comfortable losing the local database contents or have a backup.
+
+It is not required to operate the application.
 
 ---
 
-## 10. Environment Variables and Secret Management
+# 10. Environment Variables and Secret Management
 
-We moved database credentials out of `docker-compose.yml` and into `.env`.
+We do not want passwords hardcoded in the source code or Compose configuration.
 
-This makes the configuration easier to maintain and safer to commit to Git.
+Instead, we use a `.env` file.
 
-### 10.1 `.env`
+## 10.1 `.env`
+
+Example:
 
 ```env
 POSTGRES_USER=postgres
-POSTGRES_PASSWORD=taskflow_dev_password
+POSTGRES_PASSWORD=your_local_password
 POSTGRES_DB=taskdb
 ```
 
-This file contains the actual local development configuration.
+Docker Compose automatically reads a `.env` file from the project directory for variable substitution.
 
-It must never be committed to Git.
+For example:
 
-### 10.2 `.env.example`
+```yaml
+POSTGRES_USER: ${POSTGRES_USER}
+```
+
+Compose substitutes the value from `.env`.
+
+## 10.2 `.env.example`
+
+This file is safe to commit because it contains placeholders rather than real credentials.
 
 ```env
 POSTGRES_USER=postgres
@@ -883,79 +1557,373 @@ POSTGRES_PASSWORD=CHANGEME
 POSTGRES_DB=taskdb
 ```
 
-This file is safe to commit because it contains placeholders rather than real credentials.
+It tells another developer which variables they need to configure.
 
-It documents which variables are required.
+## 10.3 `.gitignore`
 
-### 10.3 `.gitignore`
+The actual `.env` file should not be committed.
+
+Example:
 
 ```gitignore
-# Environment and secrets
 .env
 .env.*
 !.env.example
 
-# Virtual environments
 myenv/
 venv/
 .venv/
 env/
 
-# Python cache
+node_modules/
+dist/
+
 __pycache__/
 *.pyc
 .pytest_cache/
 ```
 
-### Why Is This Important?
+## 10.4 `.dockerignore`
 
-The `.env` file should remain local.
+Docker sends the build context to the Docker builder.
 
-The `.env.example` file tells other developers how to configure the application without exposing credentials.
+We should exclude files that are unnecessary for building the image.
 
-A developer can initialize their environment using:
+For the frontend:
+
+```dockerignore
+node_modules/
+dist/
+.env
+.env.*
+.git/
+```
+
+For the backend:
+
+```dockerignore
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+.env.*
+.git/
+```
+
+Why exclude `node_modules/`?
+
+Because our Dockerfile installs dependencies inside the image using:
 
 ```bash
-cp .env.example .env
+npm ci
 ```
 
-Then they can edit `.env` with their own values.
+There is no reason to copy the developer's local dependency directory into the image.
 
-### How Does Docker Compose Read `.env`?
+Why exclude `dist/`?
 
-Docker Compose automatically reads a `.env` file located in the project directory for variable substitution.
+Because `npm run build` creates the correct production output inside the Docker build.
 
-For example:
+We do not want an old local build copied into the image accidentally.
 
-```yaml
-POSTGRES_USER: ${POSTGRES_USER}
-POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-POSTGRES_DB: ${POSTGRES_DB}
-```
+## 10.5 Important password caveat
 
-Compose replaces these placeholders with the values from `.env`.
+The Compose `.env` file uses variable interpolation.
 
-This keeps credentials out of the committed YAML configuration.
+Special characters can also require attention when credentials are embedded in a database URL.
 
-### Important Note About Special Characters
+For example, characters such as `@`, `:`, `/`, `#`, and `?` may need URL encoding when they appear in a connection-string username or password.
 
-Special characters in passwords can cause parsing or URL-encoding problems.
+For this learning project, use a strong password that is straightforward to represent safely, or encode the credentials correctly when constructing the URL.
 
-For database URLs, characters such as `$`, `@`, `:`, `/`, and `%` may need appropriate handling.
-
-The `$` character caused an issue during our earlier connection testing.
-
-We resolved the URL issue by using `%24` as its URL-encoded representation.
-
-For this development project, a simple password format without URL-reserved characters avoids unnecessary configuration problems.
+Never reuse a real production password in documentation or Git.
 
 ---
 
-## 11. Bug Found and Fixed — Duplicate `depends_on`
+# 11. Container Startup Order
 
-During the first Compose configuration, we accidentally included both the short and long forms of `depends_on`.
+Our Compose file uses health checks and dependency conditions.
 
-### Incorrect Configuration
+The intended startup sequence is:
+
+```text
+       PostgreSQL starts
+               |
+               v
+      PostgreSQL initializes
+               |
+               v
+       pg_isready succeeds
+               |
+               v
+        Database healthy
+               |
+               v
+         FastAPI starts
+               |
+               v
+        /health responds
+               |
+               v
+        Backend healthy
+               |
+               v
+        Frontend starts
+               |
+               v
+          Nginx serves
+               |
+               v
+       Application available
+```
+
+Why is this useful?
+
+Starting a container does not necessarily mean the application inside it is ready.
+
+For example, FastAPI may start before PostgreSQL has completed initialization.
+
+Without a readiness check, FastAPI could attempt a database connection too early and fail.
+
+Health checks and dependency conditions help prevent these startup-order problems.
+
+Remember:
+
+- `depends_on` with `service_healthy` controls initial startup order.
+- It does not automatically restart or repair every unhealthy service.
+- Application-level retry and recovery behavior may still be needed for more robust systems.
+
+---
+
+# 12. Why Did We Choose Three Containers?
+
+Each service has a separate responsibility.
+
+## Frontend container
+
+Contains:
+
+- Nginx.
+- Built React static files.
+
+Responsibilities:
+
+- Serve the website.
+- Forward API requests to FastAPI.
+
+## Backend container
+
+Contains:
+
+- Python.
+- FastAPI.
+- Psycopg.
+- Application code.
+
+Responsibilities:
+
+- Process API requests.
+- Validate input.
+- Execute application logic.
+- Read and write database records.
+
+## Database container
+
+Contains:
+
+- PostgreSQL.
+
+Responsibilities:
+
+- Store application data.
+- Maintain database records.
+
+This separation makes it easier to:
+
+- Update one component independently.
+- Inspect service logs separately.
+- Rebuild only the frontend or backend.
+- Understand container networking.
+- Configure resource usage.
+- Deploy the application consistently.
+
+The objective is not to create unnecessary complexity. We are using separate containers because the application has three distinct runtime responsibilities and because understanding this deployment model is useful DevOps experience.
+
+---
+
+# 13. Running and Verifying the Application
+
+The main command:
+
+```bash
+docker compose up -d --build
+```
+
+What does it do?
+
+- `docker compose` reads the Compose configuration.
+- `up` creates and starts the services.
+- `-d` runs them in the background.
+- `--build` builds or rebuilds images before starting the services.
+
+Why use `--build`?
+
+Because changing a Dockerfile or application source code does not automatically rebuild the existing image.
+
+For example, after changing React code:
+
+```bash
+docker compose up -d --build frontend
+```
+
+This rebuilds and starts the frontend service.
+
+## Check service status
+
+```bash
+docker compose ps
+```
+
+Shows the Compose services and their state.
+
+## Check all containers
+
+```bash
+docker ps
+```
+
+Shows currently running Docker containers.
+
+## Inspect backend logs
+
+```bash
+docker compose logs -f app
+```
+
+## Inspect frontend logs
+
+```bash
+docker compose logs -f frontend
+```
+
+## Inspect database logs
+
+```bash
+docker compose logs -f db
+```
+
+The `-f` option follows the logs as new messages are produced.
+
+## Stop the application
+
+```bash
+docker compose down
+```
+
+This removes the containers and Compose network while retaining the named database volume.
+
+## Rebuild only the frontend
+
+```bash
+docker compose up -d --build frontend
+```
+
+## Rebuild only the backend
+
+```bash
+docker compose up -d --build app
+```
+
+## Enter the PostgreSQL container
+
+```bash
+docker exec -it <db-container-name> psql -U postgres -d taskdb
+```
+
+This opens the PostgreSQL command-line interface inside the database container.
+
+---
+
+# 14. Our Actual Verification Results
+
+The following output was obtained from the local Docker environment:
+
+```text
+CONTAINER ID   IMAGE
+215bead72f82   ...-frontend
+d5f5aa580c69   ...-app
+13bf1a0c3550   postgres:16-alpine
+
+STATUS
+frontend   Up
+app        Up (healthy)
+db         Up (healthy)
+
+PORTS
+frontend   0.0.0.0:8080 -> 80/tcp
+app        8000/tcp
+db         5432/tcp
+```
+
+There is also a separate `kind` Kubernetes control-plane container running from earlier work. It is not part of this Docker Compose application.
+
+## What does the port output tell us?
+
+**Frontend**
+
+```text
+0.0.0.0:8080 -> 80/tcp
+```
+
+The host publishes port 8080 and forwards it to port 80 inside the frontend container.
+
+**Backend**
+
+```text
+8000/tcp
+```
+
+The container exposes its internal application port, but there is no host port mapping.
+
+**Database**
+
+```text
+5432/tcp
+```
+
+PostgreSQL is available on its internal container port, but no host port is published.
+
+This confirms that the frontend is the only host-accessible entry point through the Compose port configuration.
+
+## Browser verification
+
+Open:
+
+```text
+http://localhost:8080/
+```
+
+Expected result:
+
+The React TaskFlow website loads successfully.
+
+## Route verification
+
+| URL | Expected result |
+|---|---|
+| `http://localhost:8080/` | React frontend |
+| `http://localhost:8080/tasks` | FastAPI tasks endpoint through Nginx |
+| `http://localhost:8080/health` | FastAPI health endpoint through Nginx |
+| `http://localhost:8080/docs` | FastAPI Swagger documentation |
+| `http://localhost:8080/openapi.json` | FastAPI OpenAPI schema |
+
+The frontend is reachable through its Docker container, and the API routes are handled by Nginx.
+
+---
+
+# 15. Bug We Found and Fixed
+
+We previously had two `depends_on` keys in the same service:
 
 ```yaml
 depends_on:
@@ -966,13 +1934,9 @@ depends_on:
     condition: service_healthy
 ```
 
-This creates duplicate YAML keys.
+This is incorrect YAML structure because the same key is duplicated.
 
-Depending on the YAML parser, one key may override the other or the configuration may be rejected.
-
-### Correct Configuration
-
-Keep only the long form:
+The correct configuration is:
 
 ```yaml
 depends_on:
@@ -980,470 +1944,193 @@ depends_on:
     condition: service_healthy
 ```
 
-### Lesson Learned
+The lesson:
 
-When replacing a configuration with a stricter version, remove the old configuration.
-
-Do not simply add the new configuration on top of it.
+When replacing a simpler configuration with a more specific configuration, replace the old block. Do not stack duplicate keys.
 
 ---
 
-## 12. Milestone 2 Verification Checklist
+# 16. Important Technical Items to Review Before the Next Milestone
 
-### Dockerfile and Image
+The application is running, but running successfully does not mean every production-readiness task is complete.
 
-- [x] Dockerfile created.
-- [x] Docker image builds successfully.
-- [x] Standalone container runs.
-- [x] Swagger UI accessible from browser.
-- [x] FastAPI starts inside the container.
+These items should be reviewed:
 
-### Docker Compose
+| Item | Reason | Priority |
+|---|---|---|
+| Confirm backend Dockerfile and Compose build context | Ensure the Uvicorn module path matches the copied files | Medium |
+| Review database connection handling | Avoid connection leaks when exceptions occur | High |
+| Create automated tests | Needed for reliable CI | High |
+| Review wildcard CORS configuration | Same-origin requests through Nginx do not require CORS | Medium |
+| Check frontend API URL | Remove hardcoded localhost addresses | High |
+| Review health endpoint | Confirm whether it checks the database or only FastAPI | Medium |
+| Review runtime dependencies | Avoid including development-only packages unnecessarily | Low |
+| Verify `.env` is not committed | Protect credentials | High |
 
-- [x] PostgreSQL service configured.
-- [x] FastAPI service configured.
-- [x] Both services use the Compose network.
-- [x] FastAPI connects to PostgreSQL using `db`.
-- [x] Database port is not unnecessarily published to the host.
-- [x] PostgreSQL health check configured.
-- [x] Application waits for database health.
+## CORS clarification
 
-### Persistence
-
-- [x] Named volume configured.
-- [x] Database data survives `docker compose down`.
-- [x] Data available after `docker compose up -d`.
-- [ ] Destructive `down -v` test.
-
-### Configuration and Security
-
-- [x] `.env` created.
-- [x] `.env.example` created.
-- [x] `.gitignore` updated.
-- [x] Compose credentials moved into environment variables.
-- [x] `.env` excluded from Git.
-- [ ] Production CORS restrictions.
-- [ ] Verify Docker build context and Uvicorn command alignment.
-
----
-
-## 13. Known Issues and Open Items
-
-| No. | Issue | Location | Priority |
-|---:|---|---|---|
-| 1 | Verify Dockerfile CMD against Compose build context | Dockerfile / Compose | Medium |
-| 2 | Destructive `down -v` persistence test not performed | Docker operations | Medium |
-| 3 | Development dependencies are included in runtime requirements | requirements.txt | Low |
-| 4 | CORS still allows all origins | `backend/main.py` | High |
-| 5 | Frontend API URL is hardcoded to localhost | `index.html` | High |
-| 6 | No strict environment validation | `backend/database.py` | Low |
-| 7 | Database connection cleanup improvements remain | `backend/main.py` | High |
-
-### Issue 1 — Dockerfile and Compose Context
-
-Verify that:
-
-```yaml
-context: ./backend
-```
-
-matches:
-
-```dockerfile
-COPY main.py database.py ./
-```
-
-and:
-
-```dockerfile
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
-```
-
-All three must agree.
-
-### Issue 2 — Persistence Verification
-
-Perform the destructive volume test only when the development database can safely be erased.
-
-### Issue 3 — Requirements
-
-Currently, `requirements.txt` includes development dependencies such as Pytest and HTTPX.
-
-We can revisit dependency separation later without unnecessarily complicating today's Docker work.
-
-### Issue 4 — CORS
-
-The wildcard CORS configuration must be restricted before production deployment.
-
-### Issue 5 — Frontend URL
-
-The current frontend still points to:
-
-```javascript
-const BASE_URL = "http://127.0.0.1:8000";
-```
-
-This must be updated when we deploy behind Nginx.
-
----
-
-## 14. What's Next — Milestone 3: AWS Deployment
-
-Now that the application runs inside Docker Compose, the next objective is to deploy it to AWS EC2.
-
-### Step 1 — Launch EC2
-
-- Launch an Ubuntu EC2 instance.
-- Configure the security group.
-- Connect through SSH.
-
-### Step 2 — Install Docker
-
-Install Docker Engine and the Docker Compose plugin.
-
-Verify the installation:
-
-```bash
-docker --version
-docker compose version
-```
-
-### Step 3 — Transfer the Application
-
-Clone the project repository:
-
-```bash
-git clone <YOUR_GITHUB_REPOSITORY>
-cd task-management-aws
-```
-
-Create the production `.env` file on the EC2 server.
-
-Do not commit or upload real secrets into the public repository.
-
-### Step 4 — Start the Application
-
-```bash
-docker compose up -d --build
-```
-
-Verify:
-
-```bash
-docker compose ps
-```
-
-Inspect application logs:
-
-```bash
-docker compose logs -f app
-```
-
-Inspect database logs:
-
-```bash
-docker compose logs -f db
-```
-
-### Step 5 — Install and Configure Nginx
-
-Nginx will act as a reverse proxy.
-
-The planned architecture:
+Our frontend is served from:
 
 ```text
-             INTERNET
-                 |
-                 v
-          +-------------+
-          |             |
-          |    Nginx    |
-          |    Port 80  |
-          |             |
-          +------+------+
-                 |
-                 | Reverse Proxy
-                 |
-                 v
-          +-------------+
-          |             |
-          |   FastAPI   |
-          |   Port 8000 |
-          |             |
-          +------+------+
-                 |
-                 v
-          +-------------+
-          |             |
-          | PostgreSQL  |
-          | Port 5432   |
-          |             |
-          +-------------+
+http://localhost:8080
 ```
 
-Nginx will:
+The frontend sends requests to:
 
-- Serve the frontend.
-- Forward API requests to FastAPI.
-- Provide a single public entry point.
+```text
+http://localhost:8080/tasks
+```
 
-### Step 6 — Update Frontend and CORS
+These are same-origin requests.
 
-- Change the frontend API URL to use the deployed same-origin endpoint.
-- Restrict CORS appropriately.
-- Verify API communication through Nginx.
+Nginx then forwards the API request internally to FastAPI.
 
-### Step 7 — Verify Deployment
+The browser does not see that internal connection as a separate origin.
 
-Open the EC2 public IP in the browser.
+Therefore, CORS is not required for this browser-to-Nginx communication.
 
-Verify:
-
-- Frontend loads.
-- Swagger UI is reachable through the intended API route.
-- FastAPI responds correctly.
-- PostgreSQL connection works.
-- CRUD operations work.
-- Database persistence works.
-
-**Important:** Do not start Milestone 4 (CI/CD) until the application is reachable and healthy on EC2 through Nginx.
+We can remove the unnecessary wildcard CORS middleware after confirming that the application no longer needs separate cross-origin development access.
 
 ---
 
-## 15. Docker Command Cheatsheet
+# 17. Important Docker Commands Cheat Sheet
 
-### 15.1 Build and Run Standalone
-
-```bash
-# Build the FastAPI image
-docker build -t task_app_backend:1.0 ./backend
-
-# Run the image
-docker run --rm -p 8000:8000 task_app_backend:1.0
-```
-
-### 15.2 Docker Compose Workflow
-
-```bash
-# Build and start all services
-docker compose up -d --build
-
-# Check container status
-docker compose ps
-
-# Follow FastAPI logs
-docker compose logs -f app
-
-# Follow PostgreSQL logs
-docker compose logs -f db
-
-# Stop containers and remove network
-# Named volumes are preserved
-docker compose down
-
-# Start the application again
-docker compose up -d
-
-# Destructively remove containers, network and named volumes
-docker compose down -v
-```
-
-### 15.3 Inspect Docker Volumes
-
-```bash
-# List volumes
-docker volume ls
-
-# Inspect a named volume
-docker volume inspect <project>_pgdata
-```
-
-### 15.4 Access PostgreSQL Inside the Container
-
-```bash
-docker exec -it <db-container> psql -U postgres -d taskdb
-```
-
-Inside PostgreSQL:
-
-```sql
--- List tables
-\dt
-
--- View tasks
-SELECT * FROM tasks;
-
--- Exit PostgreSQL
-\q
-```
-
----
-
-## 16. Overall Project Roadmap
-
-### Milestone 1 — Build the Application
-
-```text
-FastAPI
-   |
-PostgreSQL
-   |
-CRUD API
-   |
-Frontend
-   |
-Pytest
-```
-
-**Status:** Backend implemented; frontend and automated testing remain.
-
-### Milestone 2 — Dockerization
-
-```text
-FastAPI
-   |
-Dockerfile
-   |
-Docker Compose
-   |
-PostgreSQL Container
-   |
-Persistent Volume
-```
-
-**Status:** Core Dockerization completed; remaining verification items listed above.
-
-### Milestone 3 — AWS Deployment
-
-```text
-AWS Account
-   |
-Ubuntu EC2
-   |
-Docker Installation
-   |
-Application Deployment
-   |
-Nginx Reverse Proxy
-```
-
-**Status:** Upcoming.
-
-### Milestone 4 — CI/CD Automation
-
-```text
-Developer
-   |
-GitHub
-   |
-GitHub Actions
-   |
-Pytest
-   |
-Docker Build
-   |
-Trivy Security Scan
-   |
-Docker Hub
-   |
-SSH Deployment
-   |
-AWS EC2
-```
-
-**Status:** Upcoming.
-
-### Milestone 5 — Final Verification
-
-- Application testing.
-- Deployment verification.
-- Documentation.
-- Security review.
-- AWS cost review.
-- Resource cleanup.
-
-**Status:** Upcoming.
-
----
-
-## 17. Day 2 Learning Summary
-
-Today we learned how to package and run a multi-container application.
-
-| Concept | What We Learned |
+| Purpose | Command |
 |---|---|
-| Dockerfile | Defines how to build a custom application image |
-| Docker image | Packages application code and dependencies |
-| Container | Runs an image as an isolated process |
-| Docker Compose | Manages multiple related containers |
-| Build context | Determines which files Docker can access during a build |
-| Layer caching | Avoids rebuilding unchanged image layers |
-| Port mapping | Connects host ports to container ports |
-| Container networking | Allows containers to communicate |
-| Service discovery | Uses service names such as `db` |
-| Environment variables | Separates configuration from application code |
-| Health checks | Determine whether a service is ready |
-| `depends_on` | Controls service startup dependencies |
-| Named volumes | Preserve database data beyond container lifetime |
-| `.dockerignore` | Excludes unnecessary or sensitive build-context files |
+| Build and start all services | `docker compose up -d --build` |
+| Start without rebuilding | `docker compose up -d` |
+| Check Compose services | `docker compose ps` |
+| Check running containers | `docker ps` |
+| View all service logs | `docker compose logs` |
+| Follow backend logs | `docker compose logs -f app` |
+| Follow frontend logs | `docker compose logs -f frontend` |
+| Follow database logs | `docker compose logs -f db` |
+| Stop Compose application | `docker compose down` |
+| Stop and remove volumes | `docker compose down -v` |
+| Rebuild frontend | `docker compose up -d --build frontend` |
+| Rebuild backend | `docker compose up -d --build app` |
+| List Docker images | `docker images` |
+| List Docker volumes | `docker volume ls` |
+| Inspect Docker networks | `docker network ls` |
 
-### Most Important Lessons
-
-**1. Containers have their own localhost.**
-
-A container's `localhost` refers to itself.
-
-**2. Compose service names work as hostnames.**
-
-FastAPI reaches PostgreSQL through `db:5432`.
-
-**3. Container startup does not mean application readiness.**
-
-Health checks help ensure PostgreSQL is ready before FastAPI starts.
-
-**4. Containers and persistent data have different lifecycles.**
-
-Removing a container does not necessarily remove its named volume.
-
-**5. Configuration should be separated from code.**
-
-The same FastAPI application can run locally, in Docker, and on AWS using different environment variables.
+**Warning:** `docker compose down -v` deletes the Compose-managed database volume. Do not run it casually.
 
 ---
 
-## 18. Learning Methodology
+# 18. Milestone Completion Checklist
 
-We will continue using the same structured learning process:
+| Task | Status |
+|---|---|
+| Backend Dockerfile builds | Complete |
+| Frontend Dockerfile builds | Complete |
+| Frontend multi-stage build works | Complete |
+| React website loads through Nginx | Complete |
+| PostgreSQL container runs | Complete |
+| FastAPI container runs | Complete |
+| Frontend container runs | Complete |
+| Docker Compose manages all services | Complete |
+| Backend communicates with PostgreSQL | Verified |
+| Frontend Nginx forwards API requests | Verified |
+| Health checks configured | Complete |
+| Startup dependency conditions configured | Complete |
+| Named volume configured | Complete |
+| Database persistence across `down` and `up` | Verified |
+| `.env` and `.env.example` configured | Complete |
+| Only frontend publishes a host port | Verified |
+| Destructive `down -v` test | Not performed; optional |
+| Backend connection handling review | Pending |
+| Automated Pytest suite | Pending |
+
+---
+
+# 19. What We Learned
+
+| Concept | What it means |
+|---|---|
+| Dockerfile | Instructions for building an image |
+| Docker image | Packaged application and dependencies |
+| Container | Running instance of an image |
+| Multi-stage build | Uses separate stages for building and running |
+| `npm ci` | Repeatable dependency installation using the lock file |
+| Docker layer caching | Reuses unchanged build layers |
+| Docker Compose | Defines and manages multiple services |
+| Build context | Files Docker can access during a build |
+| Port mapping | Connects host ports to container ports |
+| Docker networking | Allows containers to communicate |
+| Service discovery | Uses service names such as `app` and `db` |
+| Environment variables | Separates configuration from source code |
+| Health checks | Check whether a service is ready or responding |
+| `depends_on` | Defines service startup dependencies |
+| Named volumes | Preserve data beyond container recreation |
+| Nginx | Serves static files and forwards requests |
+| Reverse proxy | Forwards client requests to another server |
+| Vite environment variables | Supplies frontend build-time configuration |
+
+## Five lessons to remember
+
+**1. Every container has its own localhost.**
+
+Use service names to communicate between containers.
+
+**2. Containers and data have different lifecycles.**
+
+A database container can be replaced while its named volume preserves the data.
+
+**3. A running container is not necessarily a ready application.**
+
+Health checks help verify service readiness.
+
+**4. Multi-stage builds separate building from running.**
+
+Node.js builds the React frontend; Nginx serves the final static files.
+
+**5. Nginx gives us one entry point.**
+
+The browser accesses the frontend and API through one host and port, while internal services remain behind it.
+
+---
+
+# 20. Next Milestone
+
+The full application now runs locally through Docker Compose.
+
+The next milestone is **AWS EC2 deployment**.
+
+We will take the same three-container architecture and deploy it to an Ubuntu EC2 instance.
+
+The planned architecture will be:
 
 ```text
-        UNDERSTAND
-             |
-             v
-         IMPLEMENT
-             |
-             v
-           TEST
-             |
-             v
-       TROUBLESHOOT
-             |
-             v
-       MOVE FORWARD
+                    INTERNET
+                        |
+                        v
+                    USER BROWSER
+                        |
+                        v
+                  EC2 PUBLIC IP
+                        |
+                        v
+                Nginx / Port 80
+                        |
+                        v
+              Docker Frontend Container
+                        |
+                        v
+               FastAPI Container
+                        |
+                        v
+               PostgreSQL Container
+                        |
+                        v
+                Persistent Volume
 ```
 
-The objective is not just to make Docker work.
+The frontend container will continue to serve React through Nginx. We will configure the EC2 networking and deployment so that the application is accessible externally without exposing the backend or database ports.
 
-We want to understand:
+We will also review the distinction between Nginx inside the frontend container and any Nginx server installed directly on the EC2 host before deciding whether an additional proxy is necessary.
 
-- Why each Docker instruction exists.
-- How containers communicate.
-- How environment variables are passed.
-- How Docker Compose orchestrates services.
-- How persistent storage works.
-- How to diagnose container startup and networking problems.
-
-**Day 2 established the containerized application foundation. Day 3 will move the application to AWS EC2 and introduce Nginx as a reverse proxy.**
+**Final learning objective:** Understand how to take a working multi-container application from a local development environment and deploy it reliably on a cloud server.
 
 ---
 
-*End of Day 2 Documentation*
+**Milestone 2 result:** We successfully packaged the React frontend, FastAPI backend, and PostgreSQL database into three containers, connected them through Docker Compose, configured Nginx as the frontend entry point and API reverse proxy, and verified that the application works at `http://localhost:8080` with persistent database storage.
