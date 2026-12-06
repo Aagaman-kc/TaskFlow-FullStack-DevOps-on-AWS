@@ -3,7 +3,7 @@ import psycopg
 
 DATABASE_URL = os.getenv(
     "DATABASE_URL",
-    "postgresql://postgres:Sumit$13@localhost:5432/taskdb"
+    "postgresql://postgres:CHANGEME@localhost:5432/taskdb"
 )
 
 def get_connection():

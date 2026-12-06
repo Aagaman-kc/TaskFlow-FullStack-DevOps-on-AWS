@@ -1,183 +1,149 @@
-# ============================================================
-# DAY 1 DOCUMENTATION — TASK MANAGEMENT API
-# ============================================================
 
-# Project: Automated Application Deployment with Docker & GitHub Actions
-# Milestone: 1 — Build the FastAPI Application
-# Date: December 6, 2026
-# Status: Backend CRUD implemented and tested locally.
-#         Frontend implementation pending completion.
+# Task Management API
+## Day 1 — Backend Development & Database Integration
 
+> **Project:** Automated Application Deployment with Docker & GitHub Actions  
+> **Milestone:** 1 — Build the Application  
+> **Date:** December 6, 2026  
+> **Status:** Backend CRUD implemented; frontend completion pending.
 
-# ============================================================
-# 1. PROJECT OVERVIEW
-# ============================================================
+---
 
-Today we built the backend foundation of our Task Management
-application using FastAPI and PostgreSQL.
+## 1. Project Overview
 
-The objective is to develop a simple application that we will
-later containerize, deploy to AWS EC2, and automate using
-GitHub Actions.
+The goal of this project is to build a simple Task Management application using **FastAPI and PostgreSQL**, then deploy it to AWS EC2 using Docker and automate the deployment process with GitHub Actions.
 
-Current progress:
+Today, we established the backend foundation of the application.
 
-- FastAPI application created.
-- PostgreSQL database connection established.
-- Automatic table creation implemented.
-- CRUD endpoints implemented.
-- API tested locally.
-- HTML/CSS/JavaScript frontend partially completed.
-- Frontend integration and testing remain.
+### Current Progress
 
-Our focus is to build a functional application before introducing
-Docker, AWS, Nginx, and CI/CD.
+- [x] Created the FastAPI application.
+- [x] Connected PostgreSQL using Psycopg 3.
+- [x] Implemented automatic database table creation.
+- [x] Created CRUD API endpoints.
+- [x] Tested API requests locally.
+- [ ] Complete the HTML, CSS, and JavaScript frontend.
+- [ ] Add automated tests using Pytest.
 
+---
 
-# ============================================================
-# 2. TECHNOLOGY STACK
-# ============================================================
+## 2. Technology Stack
 
-| Technology       | Purpose                              |
-|------------------|--------------------------------------|
-| Python           | Backend programming language         |
-| FastAPI          | REST API framework                   |
-| PostgreSQL       | Relational database                  |
-| Psycopg 3        | PostgreSQL database driver           |
-| Pydantic         | Request validation                   |
-| Uvicorn          | ASGI application server              |
-| HTML             | Frontend structure                   |
-| CSS              | Frontend styling                     |
-| JavaScript       | Frontend API communication           |
-| Pytest           | Automated testing (upcoming)         |
-| Docker           | Application containerization         |
-| Docker Compose   | Multi-container management           |
-| GitHub Actions   | CI/CD automation                     |
-| Docker Hub       | Container image registry             |
-| AWS EC2          | Cloud deployment                     |
-| Nginx            | Reverse proxy                        |
-| Trivy            | Container security scanning          |
+| Technology | Purpose |
+|---|---|
+| Python | Backend programming |
+| FastAPI | REST API framework |
+| PostgreSQL | Relational database |
+| Psycopg 3 | PostgreSQL database driver |
+| Pydantic | Request validation |
+| Uvicorn | ASGI application server |
+| HTML | Frontend structure |
+| CSS | Frontend styling |
+| JavaScript | Frontend API communication |
+| Pytest | Automated testing |
+| Docker | Application containerization |
+| Docker Compose | Multi-container management |
+| GitHub Actions | CI/CD automation |
+| Docker Hub | Container image registry |
+| AWS EC2 | Cloud deployment |
+| Nginx | Reverse proxy |
+| Trivy | Container security scanning |
 
+---
 
-# ============================================================
-# 3. CURRENT LOCAL ARCHITECTURE
-# ============================================================
+## 3. Application Architecture
 
-                    USER
-                      |
-                      v
-              +---------------+
-              |               |
-              |   Browser     |
-              |   index.html  |
-              |               |
-              +-------+-------+
-                      |
-                      | HTTP Requests (JavaScript fetch)
-                      |
-                      v
-              +---------------+
-              |               |
-              |   FastAPI     |
-              |   Uvicorn     |
-              |   Port 8000   |
-              |               |
-              +-------+-------+
-                      |
-                      | Psycopg 3
-                      |
-                      v
-              +---------------+
-              |               |
-              |  PostgreSQL   |
-              |  Port 5432    |
-              |               |
-              |  Database:    |
-              |  taskdb       |
-              |               |
-              +---------------+
+The application follows a simple three-layer architecture.
 
-How it works:
+```text
+                 USER
+                   |
+                   v
+          +------------------+
+          |                  |
+          |     Browser      |
+          |     index.html   |
+          |                  |
+          +--------+---------+
+                   |
+                   | HTTP Requests
+                   | JavaScript Fetch API
+                   |
+                   v
+          +------------------+
+          |                  |
+          |     FastAPI      |
+          |     Uvicorn      |
+          |     Port 8000    |
+          |                  |
+          +--------+---------+
+                   |
+                   | Psycopg 3
+                   |
+                   v
+          +------------------+
+          |                  |
+          |   PostgreSQL     |
+          |   Port 5432      |
+          |   Database       |
+          |   taskdb          |
+          |                  |
+          +------------------+
+```
+
+### Request Flow
 
 1. The user interacts with the frontend.
-2. JavaScript sends HTTP requests to FastAPI.
-3. FastAPI processes incoming requests.
-4. Psycopg establishes communication with PostgreSQL.
-5. PostgreSQL executes SQL queries.
-6. FastAPI returns the results as JSON.
-7. JavaScript displays the results in the browser.
+2. JavaScript sends an HTTP request to FastAPI.
+3. FastAPI processes the incoming request.
+4. Psycopg communicates with PostgreSQL.
+5. PostgreSQL executes the SQL query.
+6. FastAPI returns the result as JSON.
+7. JavaScript displays the result in the browser.
 
-Note:
-The frontend is still being completed. The architecture represents
-the intended local application structure.
+---
 
+## 4. Project Structure
 
-# ============================================================
-# 4. CURRENT PROJECT STRUCTURE
-# ============================================================
+Current project structure:
 
-Automated Application Deployment with Docker & GitHub Actions/
-|
-+-- backend/
-|   |
-|   +-- __init__.py
-|   +-- database.py
-|   +-- main.py
-|
-+-- tests/
-|   |
-|   +-- test_tasks.py              # Upcoming
-|
-+-- index.html                     # Frontend
-|
-+-- myenv/                         # Python virtual environment
-|
-+-- .env                           # Environment variables
-|
-+-- .gitignore
+```text
+task-management-aws/
+│
+├── backend/
+│   ├── __init__.py
+│   ├── main.py
+│   └── database.py
+│
+├── tests/
+│   └── test_tasks.py
+│
+├── index.html
+├── .env
+├── .gitignore
+└── myenv/
+```
 
+| File | Responsibility |
+|---|---|
+| `backend/main.py` | FastAPI application and CRUD endpoints |
+| `backend/database.py` | PostgreSQL connection and table creation |
+| `index.html` | Frontend structure, styling, and JavaScript |
+| `tests/test_tasks.py` | Automated API tests (upcoming) |
+| `.env` | Environment variables |
+| `.gitignore` | Excludes sensitive and unnecessary files |
 
-File responsibilities:
+---
 
-backend/database.py
-    Handles PostgreSQL connections and table creation.
+## 5. Database Layer — `backend/database.py`
 
-backend/main.py
-    Contains the FastAPI application, request schemas,
-    and CRUD endpoints.
+The database layer is responsible for communicating with PostgreSQL.
 
-index.html
-    Contains the HTML, CSS, and JavaScript frontend.
+We use **Psycopg 3** to execute SQL queries directly instead of introducing an ORM such as SQLAlchemy.
 
-tests/
-    Will contain automated API tests.
+### Current Implementation
 
-.env
-    Stores environment variables and database credentials.
-
-.gitignore
-    Prevents sensitive and unnecessary files from entering Git.
-
-
-# ============================================================
-# 5. DATABASE LAYER — backend/database.py
-# ============================================================
-
-Purpose:
-
-This file handles communication between Python and PostgreSQL.
-
-It contains two main functions:
-
-1. get_connection()
-   Establishes a database connection.
-
-2. create_table()
-   Creates the tasks table if it does not already exist.
-
-
-Current implementation:
-
+```python
 import os
 import psycopg
 
@@ -207,133 +173,103 @@ def create_table():
     conn.commit()
     cur.close()
     conn.close()
+```
 
+### Understanding the Implementation
 
-Explanation:
+**1. Importing dependencies**
 
-A. Importing dependencies
+```python
+import os
+import psycopg
+```
 
-    import os
-    import psycopg
+- `os` provides access to environment variables.
+- `psycopg` provides PostgreSQL connectivity.
 
-    os:
-        Allows Python to access environment variables.
+**2. Database connection URL**
 
-    psycopg:
-        PostgreSQL driver used to communicate with the database.
+```python
+DATABASE_URL = os.getenv(
+    "DATABASE_URL",
+    "postgresql://postgres:<YOUR_PASSWORD>@localhost:5432/taskdb"
+)
+```
 
-    We are using Psycopg 3, not Psycopg 2.
+`os.getenv()` retrieves the database connection URL from the environment.
 
+This allows us to change database configuration without modifying application code.
 
-B. Database connection URL
+**3. Establishing a connection**
 
-    DATABASE_URL = os.getenv(
-        "DATABASE_URL",
-        "postgresql://postgres:<YOUR_PASSWORD>@localhost:5432/taskdb"
-    )
+```python
+def get_connection():
+    return psycopg.connect(DATABASE_URL)
+```
 
-    os.getenv() retrieves an environment variable.
+This function creates a connection to PostgreSQL whenever the application needs database access.
 
-    If DATABASE_URL is unavailable, Python uses the default
-    local PostgreSQL connection string.
+**4. Creating the database table**
 
-    Later, Docker Compose and AWS will provide this variable
-    through their environment configuration.
+```sql
+CREATE TABLE IF NOT EXISTS tasks(
+    id SERIAL PRIMARY KEY,
+    title VARCHAR(255) NOT NULL,
+    description TEXT,
+    completed BOOLEAN DEFAULT FALSE
+);
+```
 
+The `IF NOT EXISTS` clause prevents an error if the table already exists.
 
-C. get_connection()
+---
 
-    def get_connection():
-        return psycopg.connect(DATABASE_URL)
+## 6. Database Schema
 
-    Establishes a connection to PostgreSQL.
+Our application currently uses one PostgreSQL table: `tasks`.
 
-    We call this function whenever an API endpoint needs
-    database access.
+### Table: `tasks`
 
+| Column | Data Type | Constraint | Description |
+|---|---|---|---|
+| `id` | SERIAL | PRIMARY KEY | Automatically generated task ID |
+| `title` | VARCHAR(255) | NOT NULL | Task title |
+| `description` | TEXT | Nullable | Optional task description |
+| `completed` | BOOLEAN | DEFAULT FALSE | Task completion status |
 
-D. create_table()
+### Example Records
 
-    CREATE TABLE IF NOT EXISTS tasks(...)
+| id | title | description | completed |
+|---:|---|---|---|
+| 1 | Learn Docker | Understand containers | FALSE |
+| 2 | Build API | Implement FastAPI | TRUE |
+| 3 | Learn AWS | Deploy application | FALSE |
 
-    Creates the tasks table if it does not already exist.
+### Important Database Concepts
 
-    IF NOT EXISTS prevents an error when the table already exists.
+- **SERIAL:** Automatically generates incrementing integer values.
+- **PRIMARY KEY:** Uniquely identifies each record.
+- **NOT NULL:** Prevents the title from being NULL.
+- **TEXT:** Stores variable-length text.
+- **BOOLEAN:** Stores TRUE or FALSE.
+- **DEFAULT FALSE:** New tasks are incomplete by default.
 
-    conn.commit() saves the database operation.
+---
 
-    cur.close() closes the cursor.
+## 7. FastAPI Application — `backend/main.py`
 
-    conn.close() closes the database connection.
+This file contains the main application logic:
 
-
-# ============================================================
-# 6. DATABASE SCHEMA
-# ============================================================
-
-Our application currently uses one PostgreSQL table: tasks.
-
-
-Table: tasks
-
-| Column      | PostgreSQL Type | Constraint       | Purpose             |
-|-------------|-----------------|------------------|---------------------|
-| id          | SERIAL          | PRIMARY KEY      | Automatic task ID   |
-| title       | VARCHAR(255)    | NOT NULL         | Task title          |
-| description | TEXT            | NULLABLE         | Optional details    |
-| completed   | BOOLEAN         | DEFAULT FALSE    | Completion status   |
-
-
-Example records:
-
-| id | title          | description          | completed |
-|----|----------------|----------------------|-----------|
-| 1  | Learn Docker   | Understand containers| FALSE     |
-| 2  | Build API      | Implement FastAPI    | TRUE      |
-| 3  | Learn AWS      | Deploy application   | FALSE     |
-
-
-Important database concepts:
-
-SERIAL:
-    Automatically generates an incrementing integer.
-
-PRIMARY KEY:
-    Uniquely identifies each task.
-
-NOT NULL:
-    Prevents a task from having an empty database title value.
-
-TEXT:
-    Stores longer descriptions.
-
-BOOLEAN:
-    Stores TRUE or FALSE.
-
-DEFAULT FALSE:
-    New tasks are incomplete unless explicitly updated.
-
-
-# ============================================================
-# 7. FASTAPI APPLICATION — backend/main.py
-# ============================================================
-
-Purpose:
-
-This file contains:
-
-- FastAPI application initialization.
+- FastAPI initialization.
 - Application lifespan management.
 - CORS middleware.
 - Pydantic request models.
 - Health endpoint.
-- Task CRUD endpoints.
+- CRUD endpoints.
 
+### 7.1 Application Initialization
 
-7.1 APPLICATION INITIALIZATION
-
-Current implementation:
-
+```python
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
@@ -354,94 +290,54 @@ app = FastAPI(
     title="Task Management API",
     lifespan=startup_logic
 )
+```
 
+#### Understanding Lifespan
 
-Explanation:
+FastAPI lifespan manages application startup and shutdown.
 
-FastAPI lifespan manages the application's startup and shutdown.
+- Code before `yield` runs during startup.
+- Code after `yield` runs during shutdown.
 
-Code before yield:
-    Runs during application startup.
+In our application, `create_table()` runs when FastAPI starts.
 
-Code after yield:
-    Runs during application shutdown.
+This ensures the database table exists before the application begins accepting requests.
 
-In our application:
+### 7.2 CORS Middleware
 
-    create_table()
-
-Runs once when FastAPI starts.
-
-This ensures the tasks table exists before the application
-starts accepting requests.
-
-The shutdown print statement is currently a placeholder.
-
-
-Why use lifespan?
-
-The lifespan pattern is the modern way to manage application
-startup and shutdown resources.
-
-It can later be used for:
-
-- Database connection pools.
-- Cache initialization.
-- Background resources.
-- Machine learning model loading.
-
-
-7.2 CORS MIDDLEWARE
-
-Current implementation:
-
+```python
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
     allow_methods=["*"],
     allow_headers=["*"],
 )
+```
 
-
-Explanation:
-
-CORS stands for Cross-Origin Resource Sharing.
+CORS stands for **Cross-Origin Resource Sharing**.
 
 Browsers restrict JavaScript requests between different origins.
 
 For example:
 
-Frontend:
-    file:// or http://localhost:5500
+```text
+Frontend: http://localhost:5500
+Backend:  http://127.0.0.1:8000
+```
 
-Backend:
-    http://127.0.0.1:8000
+CORS middleware allows the browser to communicate with the backend.
 
-CORS middleware allows the browser to communicate with
-the FastAPI backend across these origins.
+| Configuration | Purpose |
+|---|---|
+| `allow_origins` | Specifies permitted origins |
+| `allow_methods` | Specifies permitted HTTP methods |
+| `allow_headers` | Specifies permitted request headers |
 
-Current configuration:
+The wildcard configuration is currently intended for local development. We will restrict it before production deployment.
 
-allow_origins=["*"]
-    Allows requests from all origins.
+### 7.3 Pydantic Request Models
 
-allow_methods=["*"]
-    Allows all HTTP methods.
-
-allow_headers=["*"]
-    Allows all request headers.
-
-Important:
-This configuration is convenient for local development.
-
-Before production deployment, we must restrict allowed origins
-or serve the frontend and backend through the same origin.
-
-
-7.3 PYDANTIC REQUEST MODELS
-
-Current implementation:
-
+```python
 class TaskCreate(BaseModel):
     title: str
     description: str | None = None
@@ -451,566 +347,455 @@ class TaskUpdate(BaseModel):
     title: str | None = None
     description: str | None = None
     completed: bool | None = None
-
-
-Explanation:
+```
 
 Pydantic validates incoming request data.
 
-TaskCreate:
-    Used when creating a new task.
+**TaskCreate**
 
-    title:
-        Required string.
+Used when creating a new task.
 
-    description:
-        Optional string.
+- `title`: Required string.
+- `description`: Optional string.
 
+**TaskUpdate**
 
-TaskUpdate:
-    Used when updating an existing task.
+Used when updating an existing task.
 
-    All fields are optional because the frontend may send
-    only the fields that need changing.
+All fields are optional, allowing the frontend to send only the values that need changing.
 
 Example:
 
-    {
-        "completed": true
-    }
-
-This allows the user to mark a task as completed without
-sending the title and description again.
-
-
-Why inherit from BaseModel?
-
-Pydantic provides:
-
-1. Parsing:
-   Converts incoming JSON into Python objects.
-
-2. Validation:
-   Checks whether incoming data matches the expected types.
-
-3. Serialization:
-   Helps convert Python data into JSON-compatible responses.
-
-FastAPI automatically returns a 422 validation error when
-incoming request data is invalid.
-
-
-7.4 HEALTH ENDPOINT
-
-Implementation:
-
-@app.get("/health")
-def health():
-    return {"status": "healthy"}
-
-
-Purpose:
-
-Checks whether the FastAPI application is responding.
-
-Expected response:
-
+```json
 {
-    "status": "healthy"
+    "completed": true
 }
+```
 
+This updates the completion status without requiring the title and description again.
 
-This endpoint will later be useful for:
+---
 
-- Application health checks.
-- Docker health checks.
-- Deployment verification.
-- Monitoring application availability.
-
-
-# ============================================================
-# 8. CRUD API ENDPOINTS
-# ============================================================
+## 8. CRUD API Endpoints
 
 CRUD stands for:
 
-C = Create
-R = Read
-U = Update
-D = Delete
-
+| Operation | Meaning |
+|---|---|
+| C | Create |
+| R | Read |
+| U | Update |
+| D | Delete |
 
 Our API currently implements the following endpoints:
 
+| HTTP Method | Endpoint | Description |
+|---|---|---|
+| GET | `/health` | Check API availability |
+| POST | `/tasks` | Create a task |
+| GET | `/tasks` | Retrieve all tasks |
+| GET | `/tasks/{task_id}` | Retrieve one task |
+| PUT | `/tasks/{task_id}` | Update a task |
+| DELETE | `/tasks/{task_id}` | Delete a task |
 
-| Method | Endpoint          | Purpose                |
-|--------|-------------------|------------------------|
-| GET    | /health           | Check API availability |
-| POST   | /tasks            | Create a task          |
-| GET    | /tasks            | Get all tasks          |
-| GET    | /tasks/{task_id}  | Get one task           |
-| PUT    | /tasks/{task_id}  | Update a task          |
-| DELETE | /tasks/{task_id}  | Delete a task          |
+### 8.1 Create a Task
 
+**Endpoint**
 
-8.1 CREATE TASK
+```http
+POST /tasks
+```
 
-Endpoint:
+**Request Body**
 
-    POST /tasks
-
-Example request:
-
+```json
 {
     "title": "Learn Docker",
     "description": "Understand Docker containers"
 }
+```
 
-SQL operation:
+**SQL Query**
 
+```sql
 INSERT INTO tasks (title, description)
 VALUES (%s, %s)
 RETURNING id, title, description, completed;
+```
 
+Important concepts:
 
-Explanation:
+- `INSERT` adds a new database record.
+- `%s` represents a parameterized SQL placeholder.
+- `RETURNING` retrieves the newly inserted record.
+- `commit()` saves the database changes.
 
-- INSERT adds a new record.
-- %s represents a parameterized SQL placeholder.
-- RETURNING retrieves the inserted record.
-- conn.commit() saves the changes.
+### 8.2 Retrieve All Tasks
 
-The endpoint returns the newly created task.
+**Endpoint**
 
+```http
+GET /tasks
+```
 
-8.2 GET ALL TASKS
+**SQL Query**
 
-Endpoint:
-
-    GET /tasks
-
-SQL operation:
-
+```sql
 SELECT id, title, description, completed
 FROM tasks
 ORDER BY id;
+```
 
+The `fetchall()` method retrieves all returned records.
 
-Explanation:
+The endpoint converts database rows into a list of dictionaries that FastAPI can return as JSON.
 
-- SELECT retrieves database records.
-- ORDER BY id sorts tasks by their identifiers.
-- fetchall() retrieves all returned records.
+### 8.3 Retrieve One Task
 
-The endpoint converts database rows into a list of
-JSON-compatible dictionaries.
+**Endpoint**
 
+```http
+GET /tasks/1
+```
 
-8.3 GET ONE TASK
+**SQL Query**
 
-Endpoint:
-
-    GET /tasks/{task_id}
-
-Example:
-
-    GET /tasks/1
-
-SQL operation:
-
+```sql
 SELECT id, title, description, completed
 FROM tasks
 WHERE id = %s;
+```
 
+The `fetchone()` method retrieves one matching record.
 
-Explanation:
+If the requested task does not exist, FastAPI raises:
 
-- The URL contains the task ID.
-- PostgreSQL searches for the matching record.
-- fetchone() retrieves the matching row.
+```python
+HTTPException(
+    status_code=404,
+    detail="Task not found"
+)
+```
 
-If the task does not exist:
+### 8.4 Update a Task
 
-    HTTPException(status_code=404)
+**Endpoint**
 
-The API returns:
+```http
+PUT /tasks/1
+```
 
-{
-    "detail": "Task not found"
-}
+**Request Body**
 
-
-8.4 UPDATE TASK
-
-Endpoint:
-
-    PUT /tasks/{task_id}
-
-Example request:
-
+```json
 {
     "completed": true
 }
+```
 
+**SQL Query**
 
-Current update strategy:
-
-1. Retrieve the existing task.
-2. Check whether the task exists.
-3. Keep existing values for omitted fields.
-4. Replace fields supplied by the request.
-5. Execute the UPDATE query.
-6. Return the updated task.
-
-SQL operation:
-
+```sql
 UPDATE tasks
 SET title = %s,
     description = %s,
     completed = %s
 WHERE id = %s
 RETURNING id, title, description, completed;
+```
 
+Our current implementation follows this process:
 
-Important:
+1. Retrieve the existing task.
+2. Check whether the task exists.
+3. Preserve existing values for omitted fields.
+4. Replace the fields supplied by the request.
+5. Execute the UPDATE query.
+6. Return the updated task.
 
-Our current implementation supports partial updates even
-though the HTTP method is PUT.
+**Current limitation:** Explicitly setting `description` to `null` is not yet distinguished from omitting that field.
 
-One known limitation is that explicitly setting description
-to null is not currently distinguished from omitting it.
+### 8.5 Delete a Task
 
+**Endpoint**
 
-8.5 DELETE TASK
+```http
+DELETE /tasks/1
+```
 
-Endpoint:
+**SQL Query**
 
-    DELETE /tasks/{task_id}
-
-SQL operation:
-
+```sql
 DELETE FROM tasks
 WHERE id = %s
 RETURNING id;
+```
 
-
-Explanation:
-
-- DELETE removes the selected task.
-- RETURNING confirms which record was deleted.
-- If no record is returned, the API responds with 404.
+`RETURNING` confirms which record was deleted.
 
 Successful response:
 
+```json
 {
     "message": "Task deleted successfully"
 }
+```
 
+If the task does not exist, the API returns HTTP 404.
 
-# ============================================================
-# 9. IMPORTANT BACKEND CONCEPTS LEARNED
-# ============================================================
+---
 
-| Concept                  | Where Used                    |
-|--------------------------|-------------------------------|
-| FastAPI application      | FastAPI()                     |
-| Lifespan management      | startup_logic()               |
-| Context manager          | asynccontextmanager           |
-| CORS                     | CORSMiddleware                |
-| Middleware               | add_middleware()              |
-| Pydantic validation      | TaskCreate, TaskUpdate        |
-| Database connection      | psycopg.connect()             |
-| Database cursor          | conn.cursor()                 |
-| SQL execution            | cur.execute()                 |
-| Parameterized SQL        | %s placeholders               |
-| SQL injection prevention | Parameterized queries         |
-| INSERT                   | POST /tasks                   |
-| SELECT                   | GET /tasks                    |
-| UPDATE                   | PUT /tasks/{task_id}          |
-| DELETE                   | DELETE /tasks/{task_id}       |
-| fetchone()               | Retrieve one database row     |
-| fetchall()               | Retrieve multiple rows        |
-| RETURNING                | Retrieve affected database row|
-| commit()                 | Save database changes         |
-| HTTPException            | Handle HTTP errors            |
-| os.getenv()              | Environment configuration     |
+## 9. Important Backend Concepts Learned
 
+| Concept | Application |
+|---|---|
+| FastAPI | `FastAPI()` |
+| Lifespan | `asynccontextmanager` |
+| Middleware | `add_middleware()` |
+| CORS | `CORSMiddleware` |
+| Pydantic | Request validation |
+| Database connection | `psycopg.connect()` |
+| Database cursor | `conn.cursor()` |
+| SQL execution | `cur.execute()` |
+| Parameterized SQL | `%s` placeholders |
+| SQL injection prevention | Parameterized queries |
+| Retrieve one row | `fetchone()` |
+| Retrieve multiple rows | `fetchall()` |
+| Save changes | `commit()` |
+| HTTP error handling | `HTTPException` |
+| Environment variables | `os.getenv()` |
 
-# ============================================================
-# 10. SECURITY AND CODE QUALITY
-# ============================================================
+---
 
-The following improvements should be completed before deployment.
+## 10. Security and Code Quality Improvements
 
+The current implementation works locally, but several improvements should be completed before deployment.
 
-10.1 MOVE DATABASE CREDENTIALS INTO ENVIRONMENT VARIABLES
+### 10.1 Environment Variables
 
-Do not hardcode the actual database password in Python files.
+Database credentials should not be hardcoded in application code.
 
-Use:
+Create a `.env` file:
 
+```env
 DATABASE_URL=postgresql://postgres:<YOUR_PASSWORD>@localhost:5432/taskdb
+```
 
-Store this in .env.
+Read the variable using:
 
-Later, Docker Compose and GitHub Actions will provide
-environment variables through their configuration.
+```python
+import os
 
+DATABASE_URL = os.getenv("DATABASE_URL")
+```
 
-10.2 CREATE A .gitignore FILE
+The `.env` file must not be committed to Git.
 
-Add:
+If the database password previously shared was real, rotate it.
 
+### 10.2 Git Ignore
+
+Create a `.gitignore` file:
+
+```gitignore
 myenv/
+.venv/
 .env
 __pycache__/
 *.pyc
 .pytest_cache/
-.venv/
+```
 
+This prevents sensitive credentials and unnecessary files from entering the repository.
 
-This prevents sensitive credentials and unnecessary files
-from entering the Git repository.
+### 10.3 Database Connection Cleanup
 
+The current implementation manually closes connections and cursors.
 
-10.3 DATABASE CONNECTION CLEANUP
+A potential problem is that if a query raises an exception, cleanup statements may not execute.
 
-Current implementation manually closes connections:
+Psycopg 3 supports context managers:
 
-    conn.close()
-    cur.close()
+```python
+with psycopg.connect(DATABASE_URL) as conn:
+    with conn.cursor() as cur:
+        cur.execute("SELECT * FROM tasks;")
+```
 
-Problem:
+The context managers handle transaction completion and resource cleanup.
 
-If a database query raises an exception, the cleanup
-statements may never execute.
+We should apply this pattern consistently in a later cleanup pass.
 
-Improvement:
+### 10.4 Input Validation
 
-Use Psycopg 3 context managers.
+We should add explicit validation for task titles.
 
 Example:
 
-    with psycopg.connect(DATABASE_URL) as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                "SELECT * FROM tasks;"
-            )
+```python
+from pydantic import BaseModel, Field
 
-The context managers handle transaction completion and
-resource cleanup.
 
-We should apply this pattern consistently across the
-database functions and endpoints.
+class TaskCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=255)
+    description: str | None = None
+```
 
+This prevents empty titles and titles exceeding the database column's length.
 
-10.4 INPUT VALIDATION
+### 10.5 CORS Configuration
 
-Current TaskCreate accepts strings without explicit
-minimum or maximum length restrictions.
+The current wildcard configuration is convenient for development.
 
-We should eventually add:
+Before deployment, we should restrict allowed origins to the actual frontend origin or serve frontend and backend through the same Nginx origin.
 
-    from pydantic import BaseModel, Field
+### 10.6 Frontend API URL
 
-    class TaskCreate(BaseModel):
-        title: str = Field(min_length=1, max_length=255)
-        description: str | None = None
+The current frontend uses a local API address:
 
-This ensures task titles are not empty and do not exceed
-the database column's 255-character limit.
+```javascript
+const BASE_URL = "http://127.0.0.1:8000";
+```
 
+This will need to change during deployment.
 
-10.5 CORS RESTRICTION
+Our planned approach is to serve the frontend through Nginx and use same-origin API requests.
 
-Current:
+---
 
-    allow_origins=["*"]
+## 11. Local Testing Results
 
-This is acceptable during local development.
+The FastAPI application was started using Uvicorn.
 
-Before deployment, restrict allowed origins to the actual
-frontend origin, or serve the frontend and backend through
-Nginx on the same origin.
+**Command**
 
+```bash
+uvicorn backend.main:app --reload
+```
 
-10.6 FRONTEND API URL
+Observed server logs included:
 
-Current frontend configuration:
+```text
+GET     /tasks       200 OK
+OPTIONS /tasks       200 OK
+POST    /tasks       200 OK
+GET     /tasks       200 OK
+DELETE  /tasks/1     200 OK
+GET     /tasks       200 OK
+```
 
-    const BASE_URL = "http://127.0.0.1:8000";
+### Understanding the Results
 
-This works locally.
+| Status / Method | Meaning |
+|---|---|
+| `200 OK` | Request processed successfully |
+| `GET` | Retrieve data |
+| `POST` | Create data |
+| `DELETE` | Delete data |
+| `OPTIONS` | Browser preflight request, commonly associated with CORS |
 
-During deployment, we will change the configuration so
-the frontend communicates with the deployed backend.
+The application also restarted successfully after Uvicorn detected code changes.
 
-Our planned approach is to serve the frontend through Nginx
-and use the same origin for API requests.
+---
 
+## 12. Frontend — `index.html`
 
-# ============================================================
-# 11. CURRENT TESTING RESULTS
-# ============================================================
+The frontend will provide a dashboard for interacting with the Task Management API.
 
-The FastAPI application was started locally using Uvicorn.
+### Planned Features
 
-Command:
+- API status indicator.
+- Total task counter.
+- Pending task counter.
+- Completed task counter.
+- Create task form.
+- All, Pending, and Completed filters.
+- Search functionality.
+- Task cards.
+- Completion checkbox.
+- Edit task modal.
+- Delete task button.
+- Toast notifications.
 
-    uvicorn backend.main:app --reload
+### Frontend Technologies
 
+| Technology | Responsibility |
+|---|---|
+| HTML | Dashboard structure |
+| CSS | Layout and styling |
+| JavaScript | Application logic |
+| Fetch API | HTTP communication |
 
-Observed server logs:
+Example JavaScript request:
 
-    INFO: 127.0.0.1 - "GET /tasks HTTP/1.1" 200 OK
-
-    INFO: 127.0.0.1 - "OPTIONS /tasks HTTP/1.1" 200 OK
-
-    INFO: 127.0.0.1 - "POST /tasks HTTP/1.1" 200 OK
-
-    INFO: 127.0.0.1 - "GET /tasks HTTP/1.1" 200 OK
-
-    INFO: 127.0.0.1 - "DELETE /tasks/1 HTTP/1.1" 200 OK
-
-    INFO: 127.0.0.1 - "GET /tasks HTTP/1.1" 200 OK
-
-
-What these results indicate:
-
-200 OK:
-    The request was successfully processed.
-
-OPTIONS:
-    Browser preflight request associated with CORS.
-
-POST:
-    Task creation endpoint was reached successfully.
-
-GET:
-    Task retrieval endpoint was reached successfully.
-
-DELETE:
-    Task deletion endpoint was reached successfully.
-
-
-The application also restarted successfully after Uvicorn
-detected changes in backend/database.py.
-
-
-# ============================================================
-# 12. FRONTEND — index.html
-# ============================================================
-
-Purpose:
-
-The frontend provides a simple dashboard for interacting
-with the Task Management API.
-
-It uses:
-
-- HTML for structure.
-- CSS for styling.
-- JavaScript for API communication.
-- Fetch API for HTTP requests.
-
-
-Planned frontend features:
-
-1. API status badge.
-2. Total task counter.
-3. Pending task counter.
-4. Completed task counter.
-5. Create task form.
-6. All / Pending / Completed filters.
-7. Search functionality.
-8. Task cards.
-9. Completion checkbox.
-10. Edit task modal.
-11. Delete task button.
-12. Toast notifications.
-
-
-JavaScript will communicate with FastAPI using:
-
-    const BASE_URL = "http://127.0.0.1:8000";
-
-    const API_URL = `${BASE_URL}/tasks`;
-
-
-Example API request:
-
-    fetch(API_URL, {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-            title: "Learn Docker",
-            description: "Understand containers"
-        })
-    });
-
-
-Frontend completion is still pending.
-
-We will finish the HTML/CSS/JavaScript integration and
-test all operations through the browser before moving
-to Docker.
-
-
-# ============================================================
-# 13. KNOWN ISSUES AND ACTION ITEMS
-# ============================================================
-
-| No. | Issue                              | Priority |
-|-----|------------------------------------|----------|
-| 1   | Move database credentials to .env | Critical |
-| 2   | Create and verify .gitignore       | Critical |
-| 3   | Rotate exposed database password   | Critical |
-| 4   | Improve connection cleanup         | High     |
-| 5   | Add input validation               | High     |
-| 6   | Restrict CORS before deployment    | High     |
-| 7   | Complete frontend integration      | High     |
-| 8   | Add automated Pytest tests         | High     |
-| 9   | Add created_at timestamp           | Medium   |
-| 10  | Add updated_at timestamp           | Medium   |
-| 11  | Improve nullable update handling   | Low      |
-| 12  | Add proper API error handling      | Medium   |
-
-
-# ============================================================
-# 14. NEXT STEPS — DAY 2
-# ============================================================
-
-We will continue from the current project state.
-
-
-STEP 1 — FINISH THE FRONTEND
-
-- Complete the HTML structure.
-- Finish CSS styling.
-- Complete JavaScript functions.
-- Connect all frontend actions to FastAPI.
-- Test task creation and retrieval.
-- Test task completion and editing.
-- Test task deletion.
-
-
-STEP 2 — IMPROVE BACKEND
-
-- Move database URL into .env.
-- Verify .gitignore.
+```javascript
+fetch("http://127.0.0.1:8000/tasks", {
+    method: "POST",
+    headers: {
+        "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+        title: "Learn Docker",
+        description: "Understand containers"
+    })
+});
+```
+
+**Current status:** The frontend is partially implemented. We still need to finish the HTML, CSS, and JavaScript integration and test all operations through the browser.
+
+---
+
+## 13. Known Issues and Action Items
+
+| Priority | Task |
+|---|---|
+| Critical | Move database credentials into `.env` |
+| Critical | Verify `.gitignore` |
+| Critical | Rotate the previously exposed password if genuine |
+| High | Improve database connection cleanup |
+| High | Add title validation |
+| High | Complete frontend integration |
+| High | Add automated Pytest tests |
+| High | Restrict CORS before deployment |
+| Medium | Improve API error handling |
+| Medium | Add timestamps to tasks |
+| Low | Improve nullable update handling |
+
+---
+
+## 14. Day 2 — Next Steps
+
+We will continue from the current implementation rather than rebuilding the application.
+
+### Step 1 — Complete the Frontend
+
+- Finish the HTML structure.
+- Complete CSS styling.
+- Finish JavaScript functions.
+- Connect frontend actions to FastAPI.
+- Test creating and retrieving tasks.
+- Test editing and completing tasks.
+- Test deleting tasks.
+
+### Step 2 — Improve the Backend
+
+- Move credentials into `.env`.
+- Verify `.gitignore`.
 - Improve database connection cleanup.
 - Add title validation.
 - Improve error handling.
 - Review CORS configuration.
 
+### Step 3 — Add Pytest Tests
 
-STEP 3 — ADD PYTEST TESTS
+Create:
 
-Create tests/test_tasks.py.
+```text
+tests/
+└── test_tasks.py
+```
 
-Test cases:
+Planned test cases:
 
 - Health endpoint.
 - Create task.
@@ -1023,290 +808,251 @@ Test cases:
 - Delete nonexistent task.
 - Invalid request validation.
 
-Use a separate test database so automated tests do not
-accidentally modify development data.
+Tests should use a separate test database to avoid accidentally modifying development data.
 
+### Step 4 — Complete Milestone 1
 
-STEP 4 — COMPLETE MILESTONE 1
-
-Verify:
+Verify that:
 
 - FastAPI starts successfully.
-- PostgreSQL connection works.
-- Table creation works.
-- CRUD operations work.
+- PostgreSQL connectivity works.
+- Automatic table creation works.
+- All CRUD operations work.
 - Frontend communicates with the API.
-- Tests pass.
-- Data persists in PostgreSQL.
-
-
-STEP 5 — START MILESTONE 2
-
-Once Milestone 1 is complete, begin Dockerization.
-
-Planned tasks:
+- Automated tests pass.
+- Database records persist.
+
+### Step 5 — Begin Dockerization
+
+Once Milestone 1 is complete, start Milestone 2.
+
+---
+
+## 15. Overall Project Roadmap
+
+### Milestone 1 — Build the Application
+
+```text
+FastAPI
+   |
+PostgreSQL
+   |
+CRUD API
+   |
+Frontend
+   |
+Pytest
+```
 
-1. Understand Docker fundamentals.
-2. Write Dockerfile.
-3. Create .dockerignore.
-4. Create docker-compose.yml.
-5. Containerize FastAPI.
-6. Run PostgreSQL as a container.
-7. Configure environment variables.
-8. Configure Docker networking.
-9. Configure persistent database volumes.
-10. Add health checks.
+**Status:** In progress.
 
+### Milestone 2 — Dockerization
 
-# ============================================================
-# 15. PROJECT ROADMAP
-# ============================================================
+```text
+FastAPI
+   |
+Dockerfile
+   |
+Docker Compose
+   |
+PostgreSQL Container
+   |
+Persistent Volume
+```
 
-MILESTONE 1 — BUILD THE APPLICATION
+**Status:** Upcoming.
 
-    FastAPI
-       |
-    PostgreSQL
-       |
-    CRUD API
-       |
-    Frontend
-       |
-    Pytest
+### Milestone 3 — AWS Deployment
 
-    Status: In progress
+```text
+AWS Account
+   |
+Ubuntu EC2
+   |
+Docker Installation
+   |
+Application Deployment
+   |
+Nginx Reverse Proxy
+```
 
+**Status:** Upcoming.
 
-MILESTONE 2 — DOCKERIZATION
+### Milestone 4 — CI/CD Automation
 
-    FastAPI
-       |
-    Dockerfile
-       |
-    Docker Compose
-       |
-    PostgreSQL Container
-       |
-    Persistent Volume
+```text
+Developer
+   |
+GitHub
+   |
+GitHub Actions
+   |
+Pytest
+   |
+Docker Build
+   |
+Trivy Security Scan
+   |
+Docker Hub
+   |
+SSH Deployment
+   |
+AWS EC2
+```
 
-    Status: Upcoming
+**Status:** Upcoming.
 
+### Milestone 5 — Final Verification
 
-MILESTONE 3 — AWS DEPLOYMENT
+- Application testing.
+- Deployment verification.
+- Documentation.
+- Security review.
+- AWS cost review and cleanup.
 
-    AWS Account
-       |
-    Ubuntu EC2
-       |
-    Docker Installation
-       |
-    Application Deployment
-       |
-    Nginx Reverse Proxy
+**Status:** Upcoming.
 
-    Status: Upcoming
+---
 
+## 16. Local Development Commands
 
-MILESTONE 4 — CI/CD AUTOMATION
+### Activate Virtual Environment
 
-    Developer
-       |
-    GitHub
-       |
-    GitHub Actions
-       |
-    Pytest
-       |
-    Docker Build
-       |
-    Trivy Security Scan
-       |
-    Docker Hub
-       |
-    SSH Deployment
-       |
-    AWS EC2
+**Windows PowerShell**
 
-    Status: Upcoming
+```powershell
+.\myenv\Scripts\Activate.ps1
+```
 
+**Linux / macOS**
 
-MILESTONE 5 — FINAL VERIFICATION
+```bash
+source myenv/bin/activate
+```
 
-    Application Testing
-       |
-    Deployment Verification
-       |
-    Documentation
-       |
-    Security Review
-       |
-    AWS Cost Review
+### Start FastAPI
 
-    Status: Upcoming
+```bash
+uvicorn backend.main:app --reload
+```
 
+### Open API Documentation
 
-# ============================================================
-# 16. LOCAL DEVELOPMENT COMMANDS
-# ============================================================
+Swagger UI:
 
-ACTIVATE VIRTUAL ENVIRONMENT
+```text
+http://127.0.0.1:8000/docs
+```
 
-Windows PowerShell:
+ReDoc:
 
-    .\myenv\Scripts\Activate.ps1
+```text
+http://127.0.0.1:8000/redoc
+```
 
-Linux / macOS:
+Health endpoint:
 
-    source myenv/bin/activate
+```text
+http://127.0.0.1:8000/health
+```
 
+### Run Tests
 
-START FASTAPI:
+After creating the test suite:
 
-    uvicorn backend.main:app --reload
+```bash
+pytest -v
+```
 
+---
 
-OPEN SWAGGER API DOCUMENTATION:
+## 17. Important Project Decisions
 
-    http://127.0.0.1:8000/docs
+| Decision | Reason |
+|---|---|
+| FastAPI | Lightweight Python REST API framework |
+| PostgreSQL | Reliable relational database |
+| Psycopg 3 | Direct SQL without ORM complexity |
+| Docker Compose | Manage application and database containers |
+| AWS EC2 | Host the deployed application |
+| Docker Hub | Store container images |
+| GitHub Actions | Automate CI/CD |
+| Nginx | Reverse proxy and frontend serving |
+| Trivy | Container vulnerability scanning |
 
+### Scope Control
 
-OPEN ALTERNATIVE API DOCUMENTATION:
+To keep this project focused and achievable, we are not introducing:
 
-    http://127.0.0.1:8000/redoc
+- Kubernetes.
+- Terraform.
+- Microservices.
+- AWS RDS.
+- SQLAlchemy ORM.
+- Alembic migrations.
 
+The goal is to demonstrate practical DevOps skills without unnecessary application complexity.
 
-HEALTH CHECK:
+---
 
-    http://127.0.0.1:8000/health
+## 18. Day 1 Completion Summary
 
+### Completed
 
-RUN TESTS (AFTER TESTS ARE CREATED):
+- [x] Python development environment prepared.
+- [x] FastAPI application created.
+- [x] PostgreSQL database connected.
+- [x] Automatic table creation implemented.
+- [x] Database schema designed.
+- [x] Pydantic request models created.
+- [x] Health endpoint implemented.
+- [x] Create task endpoint implemented.
+- [x] Get all tasks endpoint implemented.
+- [x] Get one task endpoint implemented.
+- [x] Update task endpoint implemented.
+- [x] Delete task endpoint implemented.
+- [x] Local API requests tested.
+- [x] Uvicorn server running successfully.
 
-    pytest -v
+### Remaining
 
+- [ ] Complete HTML frontend.
+- [ ] Finish CSS styling.
+- [ ] Complete JavaScript API integration.
+- [ ] Test CRUD operations through the browser.
+- [ ] Improve database connection cleanup.
+- [ ] Configure `.env` and `.gitignore`.
+- [ ] Add Pytest tests.
+- [ ] Complete Milestone 1.
 
-FRONTEND:
+---
 
-    Open index.html in the browser.
+## 19. Learning Methodology
 
+We will follow the same learning process throughout the project:
 
-# ============================================================
-# 17. IMPORTANT PROJECT DECISIONS
-# ============================================================
+```text
+       UNDERSTAND
+            |
+            v
+        IMPLEMENT
+            |
+            v
+          TEST
+            |
+            v
+      TROUBLESHOOT
+            |
+            v
+      MOVE FORWARD
+```
 
-1. Keep the application simple.
+The objective is not simply to make the application work.
 
-   We are not building a complex enterprise application.
-   The main purpose is to demonstrate DevOps practices.
+We want to understand how each component works, why it is needed, how it interacts with the other components, and how to troubleshoot it when something fails.
 
+**Day 1 established the backend foundation. Day 2 will complete the frontend and move us closer to a fully tested application.**
 
-2. Use raw Psycopg 3.
+---
 
-   We will use direct SQL queries instead of introducing
-   SQLAlchemy ORM models.
-
-   This keeps the database layer straightforward.
-
-
-3. Use PostgreSQL.
-
-   PostgreSQL will initially run locally and later as a
-   Docker Compose service alongside FastAPI.
-
-
-4. Use Docker Compose.
-
-   Docker Compose will manage the FastAPI and PostgreSQL
-   containers together.
-
-
-5. Use AWS EC2.
-
-   EC2 will host the Dockerized application.
-
-
-6. Use Docker Hub.
-
-   Docker Hub will store our built container images.
-
-
-7. Use GitHub Actions.
-
-   GitHub Actions will automate testing, image building,
-   security scanning, publishing, and deployment.
-
-
-8. Avoid unnecessary complexity.
-
-   No Kubernetes, Terraform, microservices, or AWS RDS
-   in the initial project scope.
-
-
-# ============================================================
-# 18. DAY 1 COMPLETION SUMMARY
-# ============================================================
-
-Completed:
-
-[✓] Python development environment prepared.
-[✓] FastAPI application created.
-[✓] PostgreSQL database connected.
-[✓] Automatic table creation implemented.
-[✓] Task table schema designed.
-[✓] Pydantic request models created.
-[✓] Health endpoint implemented.
-[✓] Create task endpoint implemented.
-[✓] Get all tasks endpoint implemented.
-[✓] Get one task endpoint implemented.
-[✓] Update task endpoint implemented.
-[✓] Delete task endpoint implemented.
-[✓] Local API requests tested.
-[✓] Uvicorn server running successfully.
-
-Remaining:
-
-[ ] Complete HTML frontend.
-[ ] Complete CSS styling.
-[ ] Complete JavaScript API integration.
-[ ] Test all CRUD operations through the browser.
-[ ] Improve database connection cleanup.
-[ ] Move credentials into .env.
-[ ] Verify .gitignore.
-[ ] Add Pytest tests.
-[ ] Complete Milestone 1.
-
-
-# ============================================================
-# LEARNING APPROACH
-# ============================================================
-
-For every milestone, follow this process:
-
-    UNDERSTAND
-        |
-        v
-    IMPLEMENT
-        |
-        v
-    TEST
-        |
-        v
-    TROUBLESHOOT
-        |
-        v
-    MOVE FORWARD
-
-
-We will understand each technology before using it.
-
-We will not blindly copy commands.
-
-We will test each component before introducing the next one.
-
-The objective is to finish with a working, deployable,
-Dockerized FastAPI application and a practical CI/CD pipeline.
-
-
-# ============================================================
-# END OF DAY 1 DOCUMENTATION
-# ============================================================
+*End of Day 1 Documentation*
