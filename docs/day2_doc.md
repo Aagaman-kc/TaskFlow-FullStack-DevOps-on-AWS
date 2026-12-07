@@ -1874,7 +1874,8 @@ There is also a separate `kind` Kubernetes control-plane container running from 
 ```text
 0.0.0.0:8080 -> 80/tcp
 ```
-
+![Accessing the backend directly when container running](./image/browser_check_docker.png)
+![Website access from local maching](./image/website_fron_frontend_container.png)
 The host publishes port 8080 and forwards it to port 80 inside the frontend container.
 
 **Backend**
