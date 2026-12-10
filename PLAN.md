@@ -1,1753 +1,1832 @@
-
-
-# TaskFlow — End-to-End DevOps Engineering Project
-
-> **React · FastAPI · PostgreSQL · Docker · Terraform · Amazon EKS · GitHub Actions**
-
-| Project | Details |
-|---|---|
-| Type | End-to-end DevOps and Cloud Engineering |
-| Frontend | React + Vite + Nginx |
-| Backend | Python + FastAPI |
-| Database | PostgreSQL + Psycopg 3 |
-| Local environment | Docker + Docker Compose |
-| Container registry | Amazon ECR |
-| Infrastructure as Code | Terraform |
-| Kubernetes | Amazon EKS |
-| Cluster provisioning | eksctl |
-| CI/CD | GitHub Actions |
-| Cloud authentication | GitHub OIDC |
-| Workload authentication | IRSA |
-| Ingress | AWS Load Balancer Controller + ALB |
-| Security scanning | Trivy |
-| Automated testing | pytest |
-| Execution plan | 7 milestones |
-
-**Status:** In Progress  
-**Current milestone:** 1 — Backend Testing and Reliability
-
-**Engineering principle:** Understand → Design → Implement → Review → Test → Troubleshoot → Verify.
-
----
-
-# 1. Project Objective
-
-## 1.1 What are we building?
-
-TaskFlow is an existing task-management application that will be transformed into a containerized, cloud-deployed application running on Amazon EKS.
-
-The application consists of three components:
-
-- **React:** User interface for managing tasks.
-- **FastAPI:** REST API and application logic.
-- **PostgreSQL:** Persistent application database.
-
-The objective is to demonstrate the complete engineering lifecycle:
-
-1. Develop and test an application.
-2. Containerize its components.
-3. Provision cloud infrastructure.
-4. Deploy workloads using Kubernetes.
-5. Automate testing and image publishing.
-6. Implement secure cloud authentication.
-7. Automate application deployment.
-8. Verify application behavior and infrastructure lifecycle.
-9. Document engineering decisions, limitations, and costs.
-
-The final result should demonstrate practical understanding of application delivery, cloud infrastructure, container orchestration, security, and operational reliability.
-
-## 1.2 Target architecture
-
-```text
-                       DEVELOPER
-                           |
-                           v
-                    GitHub Repository
-                           |
-                           v
-                    GitHub Actions
-                           |
-                    GitHub OIDC
-                           |
-                           v
-                       AWS IAM
-                           |
-             +-------------+-------------+
-             |                           |
-             v                           v
-        CI PIPELINE                 CD PIPELINE
-             |                           |
-        Run pytest                 Authenticate to AWS
-             |                           |
-        Build images               Connect to EKS
-             |                           |
-        Trivy scans                Update Deployments
-             |                           |
-        Push to ECR                Verify rollouts
-             |                           |
-             +-------------+-------------+
-                           |
-                           v
-                       Amazon ECR
-                           |
-                           v
-                       Amazon EKS
-                           |
-                     Kubernetes
-                           |
-                     AWS ALB
-                           |
-                           v
-                    Frontend Service
-                           |
-                     Nginx Reverse Proxy
-                           |
-                           v
-                    Backend Service
-                           |
-                      FastAPI Pods
-                           |
-                           v
-                    PostgreSQL Service
-                           |
-                    PostgreSQL StatefulSet
-                           |
-                           v
-                     EBS Persistent Volume
-```
-
-## 1.3 Application request flow
-
-1. Browser sends a request to the AWS Application Load Balancer.
-2. ALB forwards traffic to the frontend Kubernetes Service.
-3. Nginx serves the React application.
-4. React sends API requests to the application origin.
-5. Nginx reverse-proxies API requests to the internal FastAPI Service.
-6. FastAPI processes the request.
-7. FastAPI communicates with PostgreSQL.
-8. PostgreSQL reads or writes persistent data.
-9. The response returns through FastAPI, Nginx, and ALB.
-
-**Architecture decision:** ALB routes application traffic to the frontend. Nginx handles internal API proxying. FastAPI and PostgreSQL remain internal services.
-
-There will be no duplicate ALB API routing rules unless the architecture is deliberately changed.
-
----
-
-# 2. Architecture and Technology Decisions
-
-## 2.1 Technology responsibilities
-
-| Technology | Engineering responsibility |
-|---|---|
-| Docker | Package application components |
-| Docker Compose | Local multi-container orchestration |
-| pytest | Backend testing and regression verification |
-| GitHub Actions | Automated CI/CD |
-| Terraform | AWS infrastructure and IAM |
-| eksctl | EKS cluster provisioning |
-| EKS | Managed Kubernetes platform |
-| ECR | Container image storage |
-| GitHub OIDC | Secure CI/CD authentication |
-| IRSA | AWS permissions for Kubernetes workloads |
-| AWS Load Balancer Controller | Kubernetes-to-AWS load balancing integration |
-| ALB | Public application entry point |
-| EBS CSI driver | Persistent EBS volume provisioning |
-| Nginx | Frontend serving and API reverse proxy |
-| PostgreSQL | Persistent application data |
-| Kubernetes YAML | Workload and networking configuration |
-| Trivy | Container vulnerability scanning |
-
-## 2.2 Terraform versus eksctl
-
-This project deliberately separates infrastructure responsibilities.
-
-**Terraform manages:**
-
-Before EKS:
-- Backend ECR repository.
-- Frontend ECR repository.
-- GitHub OIDC identity provider.
-- GitHub Actions IAM role and policies.
-
-After EKS:
-- EKS OIDC provider registration.
-- AWS Load Balancer Controller IAM role.
-- EBS CSI driver IAM role.
-- Associated IAM policies and trust relationships.
-
-**eksctl manages:**
-- EKS cluster provisioning.
-- Managed node groups.
-- Cluster lifecycle.
-
-This avoids turning the project into a full custom EKS infrastructure module while still demonstrating meaningful Terraform and IAM experience.
-
-## 2.3 GitHub OIDC versus EKS OIDC
-
-These are separate identity integrations.
-
-| Property | GitHub OIDC | EKS OIDC |
-|---|---|---|
-| Identity source | GitHub Actions | Kubernetes ServiceAccounts |
-| Purpose | CI/CD authentication | Workload authentication |
-| AWS integration | GitHub IAM role | IRSA IAM roles |
-| Used by | Deployment workflow | ALB Controller and EBS CSI driver |
-
-**GitHub OIDC** removes the need for permanent AWS access keys in GitHub.
-
-**EKS OIDC** enables Kubernetes workloads to obtain temporary AWS credentials through IRSA.
-
-## 2.4 IRSA requirements
-
-IRSA associates a Kubernetes ServiceAccount with an IAM role.
-
-We need separate roles for:
-
-**AWS Load Balancer Controller**
-- Discover AWS resources.
-- Manage ALBs and related infrastructure.
-- Perform the AWS operations required by the controller.
-
-**EBS CSI driver**
-- Provision EBS volumes.
-- Attach and detach volumes.
-- Manage persistent storage lifecycle.
-
-Each role must use the correct OIDC issuer, audience, namespace, ServiceAccount, and least-privilege IAM policy.
-
----
-
-# 3. Current Project State
-
-## 3.1 Completed
-
-The following work already exists and should not be unnecessarily repeated.
-
-- [x] React + Vite frontend.
-- [x] FastAPI backend.
-- [x] PostgreSQL database.
-- [x] Psycopg 3 integration.
-- [x] CRUD functionality.
-- [x] Frontend Dockerfile.
-- [x] Backend Dockerfile.
-- [x] Docker Compose with three services.
-- [x] Internal Docker networking.
-- [x] Health checks.
-- [x] PostgreSQL named volume.
-- [x] Database persistence verification.
-- [x] Nginx frontend and API reverse proxy.
-
-## 3.2 Remaining local application work
-
-- [ ] Complete backend pytest suite.
-- [ ] Create isolated `taskdb_test`.
-- [ ] Verify database isolation.
-- [ ] Review database connection lifecycle.
-- [ ] Implement appropriate Pydantic validation.
-- [ ] Verify all CRUD operations.
-- [ ] Reconfirm Docker Compose functionality.
-
-**Data safety:** Never use `docker compose down -v` during routine verification. It can delete the existing PostgreSQL volume and development data.
-
-Never commit real credentials. Rotate any credential that has been exposed.
-
----
-
-# 4. Scope and Constraints
-
-## 4.1 Included
-
-The project intentionally focuses on:
-
-- Docker and Docker Compose.
-- FastAPI testing with pytest.
-- Terraform-managed AWS resources.
-- eksctl-managed EKS.
-- Kubernetes Deployments, Services, StatefulSet, PVC and Ingress.
-- Amazon ECR.
-- GitHub Actions CI/CD.
-- GitHub OIDC.
-- IRSA.
-- AWS Load Balancer Controller.
-- EBS CSI driver.
-- ALB.
-- Trivy.
-- Nginx reverse proxy.
-
-## 4.2 Excluded
-
-The following are outside the project scope:
-
-- ArgoCD or Flux.
-- Prometheus or Grafana.
-- Loki or distributed tracing.
-- Helm-managed application manifests.
-- Terraform-managed EKS cluster modules.
-- RDS or Aurora.
-- Redis or ElastiCache.
-- External Secrets Operator.
-- AWS Secrets Manager integration.
-- NetworkPolicies.
-- HPA.
-- PodDisruptionBudgets.
-- Istio or Linkerd.
-- Multi-environment deployments.
-- Jenkins.
-- Ansible.
-- Terraform Cloud.
-- Multi-region architecture.
-
-**Scope rule:** Do not introduce additional infrastructure merely because it is commonly used in production.
-
-The objective is to complete one coherent, technically defensible project.
-
-## 4.3 Known limitations
-
-The final README must explicitly acknowledge:
-
-- No full observability stack.
-- Single PostgreSQL instance.
-- No automated database backup and restore.
-- No automated secret rotation.
-- Single AWS region.
-- Kubernetes Secrets used for this learning project.
-- No production-grade disaster recovery.
-- No guarantee of production availability or high availability.
-
-The project must not be described as production-ready.
-
----
-
-# 5. Target Repository Structure
-
-Preserve existing application files and introduce the following organization incrementally.
-
-```text
-TaskFlow/
-│
-├── frontend/
-│   ├── src/
-│   ├── public/
-│   ├── Dockerfile
-│   ├── nginx.conf
-│   └── package.json
-│
-├── backend/
-│   ├── main.py
-│   ├── requirements.txt
-│   └── Dockerfile
-│
-├── tests/
-│   ├── conftest.py
-│   └── test_tasks.py
-│
-├── infra/
-│   └── terraform/
-│       ├── bootstrap/
-│       │   ├── main.tf
-│       │   ├── variables.tf
-│       │   ├── outputs.tf
-│       │   └── versions.tf
-│       │
-│       └── cluster-iam/
-│           ├── main.tf
-│           ├── variables.tf
-│           ├── outputs.tf
-│           └── versions.tf
-│
-├── k8s/
-│   ├── namespace.yaml
-│   ├── postgres/
-│   │   ├── secret.yaml.example
-│   │   ├── service.yaml
-│   │   ├── pvc.yaml
-│   │   └── statefulset.yaml
-│   │
-│   ├── backend/
-│   │   ├── deployment.yaml
-│   │   └── service.yaml
-│   │
-│   ├── frontend/
-│   │   ├── deployment.yaml
-│   │   └── service.yaml
-│   │
-│   └── ingress.yaml
-│
-├── .github/
-│   └── workflows/
-│       └── ci-cd.yml
-│
-├── deploy/
-│   ├── up.sh
-│   └── down.sh
-│
-├── docker-compose.yml
-├── .gitignore
-└── README.md
-```
-
-### Directory responsibilities
-
-| Directory | Responsibility |
-|---|---|
-| `frontend/` | React application and Nginx configuration |
-| `backend/` | FastAPI application |
-| `tests/` | Automated backend tests |
-| `infra/terraform/bootstrap/` | ECR, GitHub OIDC and CI/CD IAM |
-| `infra/terraform/cluster-iam/` | EKS OIDC and IRSA |
-| `k8s/` | Kubernetes application manifests |
-| `.github/workflows/` | CI/CD pipeline |
-| `deploy/` | Infrastructure lifecycle scripts |
-
----
-
-# 6. Seven-Milestone Execution Roadmap
-
-Every milestone has four elements:
-
-1. Objective.
-2. Implementation tasks.
-3. Verification evidence.
-4. Completion gate.
-
-Do not advance until the current milestone has passed its gate.
-
----
-
-# MILESTONE 1 — Backend Testing and Reliability
-
-<badge-placeholder/>
-
-**Objective:** Establish a predictable, testable FastAPI backend before introducing cloud infrastructure.
-
-A CI pipeline is only meaningful when it verifies actual application behavior.
-
-## 1.1 Review database connection handling
-
-Inspect the existing implementation before modifying it.
-
-Review:
-
-- How PostgreSQL connections are created.
-- How cursors are created.
-- How transactions are committed or rolled back.
-- Whether connections close after successful requests.
-- Whether exceptions leave database resources open.
-- Whether Psycopg 3 context managers are used appropriately.
-
-Avoid rewriting working code without identifying a real problem.
-
-## 1.2 Implement request validation
-
-Use appropriate Pydantic models.
-
-| Field | Validation |
-|---|---|
-| `title` | Required |
-| `title` | Minimum length: 1 |
-| `title` | Maximum length: 255 |
-| `description` | Optional |
-| `description` | Maximum length: 2,000 |
-
-Expected behavior:
-
-- Missing title → HTTP 422.
-- Empty title → HTTP 422.
-- Valid title → accepted.
-- Description exceeding 2,000 characters → HTTP 422.
-
-## 1.3 Create an isolated test database
-
-```text
-Development database: taskdb
-Testing database:     taskdb_test
-```
-
-Requirements:
-
-1. Create `taskdb_test`.
-2. Configure a dedicated `TEST_DATABASE_URL`.
-3. Ensure pytest uses the test connection exclusively.
-4. Create predictable test fixtures.
-5. Clean up test data between cases.
-6. Verify development data remains untouched.
-
-**Critical safety rule:** Never allow tests to silently fall back to `taskdb`.
-
-Fail clearly if the test database configuration is missing or points to an unexpected database.
-
-## 1.4 Create test files
-
-```text
-tests/
-├── conftest.py
-└── test_tasks.py
-```
-
-`conftest.py`:
-- Test environment configuration.
-- FastAPI TestClient fixture.
-- Test database connection.
-- Predictable test cleanup.
-
-`test_tasks.py`:
-
-Implement the following 12 tests.
-
-| # | Test | Expected result |
-|---|---|---|
-| 1 | Health endpoint | HTTP 200 |
-| 2 | Create valid task | Successful creation |
-| 3 | Create without title | HTTP 422 |
-| 4 | Create empty title | HTTP 422 |
-| 5 | List empty tasks | Empty list |
-| 6 | List populated tasks | Existing tasks returned |
-| 7 | Get existing task | Correct task returned |
-| 8 | Get missing task | HTTP 404 |
-| 9 | Partially update existing task | Updated task returned |
-| 10 | Update missing task | HTTP 404 |
-| 11 | Delete existing task | Successful deletion |
-| 12 | Delete missing task | HTTP 404 |
-
-Use independent test data. Tests must not rely on execution order.
-
-## 1.5 Verification
-
-```bash
-pytest -v
-
-printenv TEST_DATABASE_URL
-
-docker compose up -d
-
-docker compose ps
-
-docker compose logs backend
-```
-
-Also verify:
-
-- Development database data remains intact.
-- Test data does not leak between cases.
-- Existing frontend CRUD functionality still works.
-
-## 1.6 Completion gate
-
-- [ ] All 12 tests pass.
-- [ ] Tests exclusively use `taskdb_test`.
-- [ ] Development database is untouched.
-- [ ] Request validation works.
-- [ ] Database connections are properly managed.
-- [ ] Existing CRUD functionality works.
-- [ ] Docker Compose still works.
-- [ ] No real credentials are committed.
-
-**Required evidence before Milestone 2:**
-- Complete test files.
-- Relevant backend changes.
-- Complete `pytest -v` output.
-- Confirmation of database isolation.
-- Confirmation that Docker Compose still works.
-
----
-
-# MILESTONE 2 — AWS Foundation and Terraform
-
-**Objective:** Provision the AWS resources needed for container storage and secure CI/CD authentication.
-
-## 2.1 Prepare AWS
-
-Tasks:
-
-1. Verify AWS account access.
-2. Install AWS CLI.
-3. Select one AWS region.
-4. Verify active account and region.
-5. Configure AWS Budget notifications.
-6. Review regional AWS pricing.
-
-```bash
-aws --version
-aws sts get-caller-identity
-aws configure list
-```
-
-**Cost awareness:** EKS, EC2, ALB, EBS, public IPv4, NAT Gateway and data transfer may incur charges.
-
-A Budget is an alerting mechanism, not a spending cap.
-
-## 2.2 Create Terraform bootstrap configuration
-
-```text
-infra/terraform/bootstrap/
-├── main.tf
-├── variables.tf
-├── outputs.tf
-└── versions.tf
-```
-
-### Resources
-
-**1. ECR backend repository**
-
-```text
-taskflow-backend
-```
-
-**2. ECR frontend repository**
-
-```text
-taskflow-frontend
-```
-
-**3. GitHub OIDC identity provider**
-
-Allows GitHub Actions to authenticate to AWS without permanent access keys.
-
-**4. GitHub Actions IAM role**
-
-Permissions should cover only the required operations:
-
-- ECR authentication.
-- Image layer upload.
-- Image manifest publishing.
-- EKS cluster discovery.
-- Other explicitly required deployment operations.
-
-Do not grant unrestricted administrator permissions.
-
-## 2.3 Restrict GitHub OIDC trust
-
-The trust policy must identify the intended repository and deployment branch.
-
-Expected conditions:
-
-```text
-aud = sts.amazonaws.com
-
-sub = repo:OWNER/REPOSITORY:ref:refs/heads/main
-```
-
-Replace the placeholders with the real repository information.
-
-Avoid broad wildcard trust policies.
-
-## 2.4 Terraform execution
-
-```bash
-cd infra/terraform/bootstrap
-
-terraform fmt -check
-terraform init
-terraform validate
-terraform plan
-terraform apply
-terraform output
-```
-
-Expected outputs:
-
-- Backend ECR repository URI.
-- Frontend ECR repository URI.
-- GitHub Actions IAM role ARN.
-- GitHub OIDC provider ARN.
-
-## 2.5 Configure GitHub repository variables
-
-| Name | Purpose |
-|---|---|
-| `AWS_REGION` | Selected AWS region |
-| `AWS_DEPLOYER_ROLE_ARN` | OIDC deployment role |
-| `ECR_BACKEND_REPOSITORY` | Backend repository URI |
-| `ECR_FRONTEND_REPOSITORY` | Frontend repository URI |
-
-Use repository variables for non-sensitive configuration and secrets only where genuinely necessary.
-
-The IAM role ARN is not a password.
-
-## 2.6 Completion gate
-
-- [ ] AWS CLI works.
-- [ ] Correct account and region selected.
-- [ ] Budget notifications configured.
-- [ ] Terraform formatting passes.
-- [ ] Terraform validation passes.
-- [ ] Terraform plan reviewed.
-- [ ] Both ECR repositories exist.
-- [ ] GitHub OIDC provider exists.
-- [ ] IAM role exists.
-- [ ] Trust policy restricts the intended repository and branch.
-- [ ] Terraform state is excluded from Git.
-- [ ] No permanent AWS keys are stored in GitHub.
-
-**Required evidence:** Successful Terraform apply, reviewed plan and recorded outputs.
-
----
-
-# MILESTONE 3 — EKS Cluster and AWS Controllers
-
-**Objective:** Provision EKS and configure the AWS integrations required for ALB ingress and persistent storage.
-
-## 3.1 Verify required tools
-
-```bash
-aws --version
-eksctl version
-kubectl version --client
-terraform version
-helm version
-docker --version
-```
-
-## 3.2 Create EKS cluster
-
-Use eksctl.
-
-Initial configuration:
-
-| Property | Decision |
-|---|---|
-| Cluster name | `taskflow` |
-| Region | Previously selected region |
-| Node group | Managed node group |
-| Node count | Based on actual workload requirements |
-| Instance type | Based on CPU, memory and cost |
-
-Account for:
-
-- Kubernetes system pods.
-- Application resource requests.
-- Available memory.
-- Expected demonstration workload.
-- Regional pricing.
-
-Do not assume small instances can accommodate the complete application.
-
-Create the cluster and configure kubeconfig:
-
-```bash
-aws eks update-kubeconfig \
-  --region YOUR_REGION \
-  --name taskflow
-```
-
-Verify:
-
-```bash
-kubectl get nodes
-kubectl get namespaces
-kubectl get pods -A
-```
-
-## 3.3 Enable EKS OIDC
-
-Enable the cluster OIDC issuer.
-
-This is required for IRSA and is separate from GitHub OIDC.
-
-## 3.4 Configure cluster-dependent Terraform IAM
-
-Create:
-
-```text
-infra/terraform/cluster-iam/
-├── main.tf
-├── variables.tf
-├── outputs.tf
-└── versions.tf
-```
-
-Provision:
-
-1. EKS OIDC provider registration.
-2. AWS Load Balancer Controller IAM role.
-3. Controller IAM policy.
-4. EBS CSI driver IAM role.
-5. CSI driver IAM policy.
-
-Trust policies must match:
-
-- Correct EKS OIDC issuer.
-- Correct audience.
-- Correct Kubernetes namespace.
-- Correct ServiceAccount.
-
-Apply this configuration only after the EKS cluster exists.
-
-## 3.5 Install and verify EBS CSI driver
-
-Tasks:
-
-1. Use the supported EKS installation method.
-2. Associate the appropriate IRSA role.
-3. Verify controller readiness.
-4. Inspect logs for authorization errors.
-5. Confirm persistent volume support.
-
-## 3.6 Install AWS Load Balancer Controller
-
-Tasks:
-
-1. Configure IAM role.
-2. Create or associate the Kubernetes ServiceAccount.
-3. Install through Helm using official AWS instructions.
-4. Verify ServiceAccount role annotation.
-5. Confirm controller readiness.
-6. Confirm ALB IngressClass availability.
-
-## 3.7 Configure GitHub Actions EKS access
-
-Tasks:
-
-1. Create an EKS access entry for the GitHub deployment role.
-2. Grant appropriate Kubernetes deployment permissions.
-3. Restrict permissions to the TaskFlow namespace where possible.
-4. Avoid unnecessary cluster-admin access.
-5. Verify authentication and authorization.
-
-## 3.8 Completion gate
-
-- [ ] EKS cluster active.
-- [ ] Kubernetes nodes Ready.
-- [ ] System pods healthy.
-- [ ] Kubeconfig points to the correct cluster.
-- [ ] EKS OIDC enabled.
-- [ ] Cluster-dependent Terraform applies successfully.
-- [ ] EBS CSI driver healthy.
-- [ ] CSI driver has correct IRSA permissions.
-- [ ] AWS Load Balancer Controller healthy.
-- [ ] Controller logs show no persistent IAM errors.
-- [ ] ALB IngressClass exists.
-- [ ] GitHub Actions access entry exists.
-- [ ] Deployment permissions are appropriately restricted.
-
-**Required evidence:** Healthy controllers, functioning cluster and verified access configuration.
-
----
-
-# MILESTONE 4 — Kubernetes Manifests and First Deployment
-
-**Objective:** Deploy the complete application to EKS and expose it through AWS ALB.
-
-## 4.1 Create namespace
-
-```text
-k8s/namespace.yaml
-```
-
-Namespace:
-
-```text
-taskflow
-```
-
-All application resources belong in this namespace.
-
-## 4.2 Deploy PostgreSQL
-
-Files:
-
-```text
-k8s/postgres/
-├── secret.yaml.example
-├── service.yaml
-├── pvc.yaml
-└── statefulset.yaml
-```
-
-### StatefulSet
-
-Requirements:
-
-- One initial replica.
-- Persistent storage.
-- Kubernetes Secret references.
-- Stable internal identity.
-- Correct PostgreSQL data directory.
-- Appropriate probes and resource configuration.
-
-### Service
-
-- Internal ClusterIP.
-- Stable DNS endpoint.
-- No public database exposure.
-
-### Persistent Volume Claim
-
-Initial learning configuration:
-
-| Setting | Value |
-|---|---|
-| Storage | 5 GiB |
-| Access mode | ReadWriteOnce |
-| Storage | EBS-backed |
-| Provisioner | EBS CSI driver |
-
-Confirm the CSI driver works before expecting the PVC to bind.
-
-### Secrets
-
-Commit only:
-
-```text
-secret.yaml.example
-```
-
-Apply actual credentials separately. Never commit real Secret manifests.
-
-## 4.3 Deploy FastAPI backend
-
-Files:
-
-```text
-k8s/backend/
-├── deployment.yaml
-└── service.yaml
-```
-
-Deployment:
-
-- Backend ECR image.
-- Two replicas if capacity permits.
-- Database environment variables.
-- Secret references.
-- Readiness and liveness probes.
-- Resource requests and limits.
-- Correct container port.
-
-Service:
-
-- ClusterIP.
-- Internal port 8000.
-- Correct pod selector.
-
-FastAPI must remain internal.
-
-## 4.4 Deploy React/Nginx frontend
-
-Files:
-
-```text
-k8s/frontend/
-├── deployment.yaml
-└── service.yaml
-```
-
-Deployment:
-
-- Frontend ECR image.
-- Two replicas if capacity permits.
-- Appropriate resources.
-- Nginx serving React.
-- Internal connectivity to FastAPI.
-
-Service:
-
-- ClusterIP.
-- Internal HTTP port.
-- Correct pod selector.
-
-## 4.5 Configure Nginx reverse proxy
-
-Nginx must target the internal Kubernetes backend Service.
-
-Example DNS:
-
-```text
-backend.taskflow.svc.cluster.local
-```
-
-Verify:
-
-- React API requests use the frontend origin.
-- Nginx proxies API requests to FastAPI.
-- Backend Service DNS resolves correctly.
-- Docker Compose service names are not used in EKS.
-- FastAPI is not publicly exposed.
-
-## 4.6 Create ALB Ingress
-
-File:
-
-```text
-k8s/ingress.yaml
-```
-
-Requirements:
-
-- `ingressClassName: alb`.
-- Appropriate ALB scheme.
-- IP targets when using pod IP routing.
-- Frontend Service as the backend.
-- Valid AWS Load Balancer Controller annotations.
-- Correct health-check configuration.
-
-ALB exposes the frontend. Nginx handles API routing.
-
-## 4.7 Push initial images to ECR
-
-CI/CD does not exist yet.
-
-Manually:
-
-1. Build backend image.
-2. Build frontend image.
-3. Authenticate Docker to ECR.
-4. Tag both images.
-5. Push both images.
-6. Update Kubernetes image references.
-
-Use an initial explicit deployment tag.
-
-The final pipeline will use immutable Git commit SHA tags.
-
-## 4.8 Apply manifests in dependency order
-
-1. Namespace.
-2. PostgreSQL Secret.
-3. PostgreSQL PVC and StatefulSet.
-4. Backend Deployment and Service.
-5. Frontend Deployment and Service.
-6. Ingress.
-
-Wait for PostgreSQL readiness before expecting backend health checks to pass.
-
-## 4.9 Verification
-
-```bash
-kubectl get nodes
-
-kubectl get pods -n taskflow
-
-kubectl get services -n taskflow
-
-kubectl get pvc -n taskflow
-
-kubectl get ingress -n taskflow
-
-kubectl describe ingress -n taskflow
-
-kubectl get events -n taskflow \
-  --sort-by=.metadata.creationTimestamp
-```
-
-Verify:
-
-- [ ] Namespace exists.
-- [ ] PostgreSQL pod Ready.
-- [ ] PostgreSQL PVC Bound.
-- [ ] Backend pods Ready.
-- [ ] Frontend pods Ready.
-- [ ] Backend connects to PostgreSQL.
-- [ ] Nginx reaches backend Service.
-- [ ] Ingress provisions an ALB.
-- [ ] ALB hostname is available.
-- [ ] React UI loads through ALB.
-- [ ] API requests work through Nginx.
-- [ ] Swagger works if configured through Nginx.
-- [ ] Create, read, update and delete work.
-- [ ] Database and backend are not publicly exposed.
-- [ ] PostgreSQL data survives a pod restart while its PVC is retained.
-
-**Required evidence:** Working end-to-end application through the ALB.
-
----
-
-# MILESTONE 5 — GitHub Actions CI Pipeline
-
-**Objective:** Automate testing, Docker builds, security scanning and ECR publishing.
-
-## 5.1 Create workflow
-
-```text
-.github/workflows/ci-cd.yml
-```
-
-Use separate jobs with explicit dependencies and minimum permissions.
-
-## 5.2 Job 1 — Test
-
-Triggers:
-
-- Pull requests.
-- Pushes to `main`.
-
-Responsibilities:
-
-1. Check out repository.
-2. Set up Python.
-3. Start PostgreSQL service container.
-4. Create/configure test database.
-5. Install backend dependencies.
-6. Install testing dependencies.
-7. Run pytest.
-8. Fail on test errors.
-
-This job does not require AWS credentials.
-
-The CI database must be isolated from development and deployment databases.
-
-## 5.3 Job 2 — Build and Push
-
-Runs only after successful tests and only for pushes to the intended deployment branch.
-
-Responsibilities:
-
-1. Check out repository.
-2. Authenticate to AWS through GitHub OIDC.
-3. Log in to ECR.
-4. Configure Docker Buildx.
-5. Build backend image.
-6. Scan backend image.
-7. Build frontend image.
-8. Scan frontend image.
-9. Push both images.
-
-Use the Git commit SHA as the image tag.
-
-```text
-ECR_BACKEND_URI:<commit-sha>
-ECR_FRONTEND_URI:<commit-sha>
-```
-
-Both images must correspond to the same source revision.
-
-## 5.4 GitHub Actions permissions
-
-Use only required permissions:
-
-```yaml
-contents: read
-id-token: write
-```
-
-Grant OIDC permissions only to jobs that need AWS authentication.
-
-Pull request code must not receive production AWS credentials.
-
-## 5.5 Trivy security policy
-
-| Setting | Policy |
-|---|---|
-| Tool | Trivy |
-| Scan target | Backend and frontend images |
-| Severity | CRITICAL |
-| Exit code | 1 |
-| Ignore unfixed | true |
-| Action version | Verified full commit SHA |
-
-Policy:
-
-- Fail on CRITICAL vulnerabilities with available fixes.
-- Ignore unfixed vulnerabilities under the chosen policy.
-- Do not block the project on every HIGH or MEDIUM base-image finding.
-- Do not claim a passing scan proves complete security.
-
-**Action pinning:** Pin Trivy and all third-party GitHub Actions to verified 40-character commit SHAs.
-
-Never invent or assume an action SHA. Verify it against the official repository.
-
-## 5.6 Publishing requirements
-
-Publish:
-
-```text
-ECR_BACKEND_URI:<commit-sha>
-ECR_FRONTEND_URI:<commit-sha>
-```
-
-Publishing is allowed only when:
-
-- Tests pass.
-- Both builds succeed.
-- Both security scans pass.
-
-## 5.7 Completion gate
-
-- [ ] Workflow YAML valid.
-- [ ] Pull requests trigger tests.
-- [ ] Main branch pushes trigger tests.
-- [ ] Tests use isolated PostgreSQL.
-- [ ] Build job depends on tests.
-- [ ] AWS authentication uses OIDC.
-- [ ] No permanent AWS access keys.
-- [ ] Both images build successfully.
-- [ ] Both images are scanned.
-- [ ] Both images use commit SHA tags.
-- [ ] Both images appear in ECR.
-- [ ] Failed tests prevent publishing.
-- [ ] Failed scans prevent publishing.
-- [ ] Pull requests cannot publish production images.
-- [ ] Third-party Actions use verified full SHAs.
-
-**Required evidence:** Successful main-branch workflow that tests, builds, scans and publishes both images.
-
----
-
-# MILESTONE 6 — GitHub Actions CD Pipeline
-
-**Objective:** Deploy the exact tested and scanned images to EKS automatically.
-
-## 6.1 Deployment job
-
-Extend:
-
-```text
-.github/workflows/ci-cd.yml
-```
-
-The deployment job must:
-
-- Depend on successful image publishing.
-- Run only for the intended deployment branch and push event.
-- Never deploy from ordinary pull requests.
-- Use the exact image tags produced by CI.
-
-## 6.2 Deployment sequence
-
-1. Check out repository if needed.
-2. Authenticate to AWS through OIDC.
-3. Update kubeconfig.
-4. Authenticate to the Kubernetes API.
-5. Verify access to `taskflow`.
-6. Update backend Deployment image.
-7. Update frontend Deployment image.
-8. Use the exact commit SHA from the build job.
-9. Wait for backend rollout.
-10. Wait for frontend rollout.
-11. Perform an application health check.
-12. Fail if rollout or health verification fails.
-
-## 6.3 Immutable image deployment
-
-```text
-ECR_BACKEND_URI:<commit-sha>
-ECR_FRONTEND_URI:<commit-sha>
-```
-
-Never deploy an unrelated or unverified image tag.
-
-The build and deployment jobs must use the same commit SHA.
-
-## 6.4 Kubernetes permissions
-
-The GitHub Actions IAM role needs:
-
-- AWS authentication.
-- EKS cluster discovery.
-- EKS access entry.
-- Appropriate Kubernetes deployment permissions.
-
-Restrict access to the TaskFlow namespace wherever possible.
-
-Do not resolve permission issues by automatically granting unrestricted cluster-admin privileges.
-
-## 6.5 Rollout verification
-
-Use deliberate timeouts, such as 300 seconds.
-
-```bash
-kubectl get deployments -n taskflow
-
-kubectl get pods -n taskflow
-
-kubectl describe deployment backend -n taskflow
-
-kubectl describe deployment frontend -n taskflow
-
-kubectl get events -n taskflow \
-  --sort-by=.metadata.creationTimestamp
-```
-
-Deployment names must match the actual manifests.
-
-## 6.6 End-to-end pipeline test
-
-Make a small visible application change.
-
-Then:
-
-1. Commit the change.
-2. Push to `main`.
-3. Observe GitHub Actions.
-4. Verify tests pass.
-5. Verify both images build.
-6. Verify Trivy scans pass.
-7. Verify ECR publishing.
-8. Verify CD starts.
-9. Verify Kubernetes rollout.
-10. Confirm pod image SHA.
-11. Open the application through ALB.
-12. Confirm the visible change.
-
-## 6.7 Completion gate
-
-- [ ] CD depends on successful CI publishing.
-- [ ] OIDC authentication works.
-- [ ] No permanent AWS keys.
-- [ ] EKS access entry works.
-- [ ] Kubernetes permissions are appropriately restricted.
-- [ ] Backend Deployment updates.
-- [ ] Frontend Deployment updates.
-- [ ] Both use expected commit SHA.
-- [ ] Both rollouts succeed.
-- [ ] Health check succeeds.
-- [ ] Updated application is visible through ALB.
-- [ ] Pull requests cannot deploy.
-- [ ] Failed CI prevents deployment.
-
-**Required evidence:** One push to `main` automatically tests, builds, scans, publishes, deploys and verifies the application.
-
----
-
-# MILESTONE 7 — Documentation, Lifecycle and Final Review
-
-**Objective:** Make TaskFlow reproducible, understandable, demonstrable and safely manageable.
-
-## 7.1 Complete README
-
-The README must document:
-
-### Project overview
-- Application purpose.
-- Technology stack.
-- Engineering objectives.
-- Architecture decisions.
-
-### Architecture
-- System architecture diagram.
-- Application request flow.
-- CI pipeline.
-- CD pipeline.
-- AWS resource relationships.
-
-### Local development
-- Required tools.
-- Environment variables.
-- Docker Compose startup.
-- Frontend URL.
-- Backend API documentation.
-- Test execution.
-- PostgreSQL persistence.
-
-### AWS infrastructure
-- Selected region.
-- Terraform bootstrap.
-- eksctl cluster creation.
-- EKS OIDC.
-- IRSA.
-- EBS CSI driver.
-- AWS Load Balancer Controller.
-- ECR repositories.
-
-### Kubernetes
-- Namespace.
-- PostgreSQL StatefulSet.
-- PVC and storage.
-- Backend Deployment and Service.
-- Frontend Deployment and Service.
-- Ingress and ALB.
-- Health checks.
-
-### CI/CD
-- GitHub Actions workflow.
-- Test job.
-- Docker builds.
-- Trivy scans.
-- ECR publishing.
-- GitHub OIDC.
-- Kubernetes deployment.
-- Rollout verification.
-
-### Security
-- OIDC authentication.
-- IAM least privilege.
-- IRSA.
-- Kubernetes Secrets.
-- Image scanning.
-- No publicly exposed database or backend.
-
-### Limitations
-- No full observability.
-- Single PostgreSQL instance.
-- No automated backups.
-- No secret rotation.
-- Single-region architecture.
-- No production-grade disaster recovery.
-
-### Cost and teardown
-- Billable AWS resources.
-- Budget alerts.
-- Startup instructions.
-- Cleanup instructions.
-- Storage retention decisions.
-- Resource verification.
-
-## 7.2 Create lifecycle scripts
-
-```text
-deploy/
-├── up.sh
-└── down.sh
-```
-
-Create these scripts only after their underlying commands have been tested manually.
-
-### deploy/up.sh
-
-Responsibilities:
-
-1. Verify required CLI tools.
-2. Confirm AWS identity.
-3. Confirm selected region.
-4. Apply Terraform bootstrap.
-5. Create EKS cluster if absent.
-6. Update kubeconfig.
-7. Enable EKS OIDC.
-8. Apply cluster-dependent IAM.
-9. Install or verify EBS CSI driver.
-10. Install or verify AWS Load Balancer Controller.
-11. Apply Kubernetes manifests.
-12. Wait for application readiness.
-13. Print useful deployment information.
-
-The script must fail clearly when an operation fails.
-
-### deploy/down.sh
-
-Responsibilities:
-
-1. Confirm AWS account, region and cluster.
-2. Display destructive-operation warning.
-3. Delete Ingress first.
-4. Wait until ALB deletion is verified.
-5. Delete application workloads and Services.
-6. Handle PVC according to retention policy.
-7. Delete EKS cluster through eksctl.
-8. Verify EBS cleanup when deletion is intended.
-9. Verify ALB and other billable resources.
-10. Print cleanup summary.
-
-Do not assume that a fixed 60-second delay proves an ALB has been deleted. Check AWS resource state.
-
-Do not delete PostgreSQL storage without explicitly deciding whether data must be retained.
-
-Keep ECR repositories by default.
-
-Keep Terraform bootstrap resources by default. Destroy them only when intentionally removing the complete project infrastructure.
-
-## 7.3 Cluster recreation considerations
-
-A recreated EKS cluster may have a different OIDC issuer.
-
-Therefore:
-
-- Update cluster-dependent IAM trust relationships.
-- Recheck IRSA roles.
-- Recheck ServiceAccount annotations.
-- Recreate EKS access entries when required.
-- Reapply Kubernetes resources.
-- Verify both AWS controllers again.
-
-Never assume the previous cluster's IRSA configuration automatically works with a new cluster.
-
-## 7.4 Completion gate
-
-- [ ] README complete.
-- [ ] Architecture diagram matches implementation.
-- [ ] Local setup instructions verified.
-- [ ] Test instructions verified.
-- [ ] Terraform instructions documented.
-- [ ] eksctl instructions documented.
-- [ ] Kubernetes deployment documented.
-- [ ] CI/CD documented.
-- [ ] Security decisions explained.
-- [ ] Limitations documented.
-- [ ] Screenshots included.
-- [ ] Lifecycle scripts tested.
-- [ ] ALB deletion verified.
-- [ ] EBS retention/deletion verified.
-- [ ] ECR retention intentional.
-- [ ] No secrets committed.
-- [ ] Terraform state and plans excluded from Git.
-- [ ] No unintended billable resources remain.
-
----
-
-# 7. Cost Management
-
-AWS resources may continue generating charges even when the application receives no traffic.
-
-| Resource | Potential cost |
-|---|---|
-| EKS | Control plane hourly charges |
-| EC2 | Worker node runtime |
-| ALB | Load balancer hours and capacity units |
-| EBS | Provisioned storage |
-| Public IPv4 | Public address charges |
-| NAT Gateway | Hourly and data-processing charges |
-| Data transfer | Network traffic |
-
-## Cost-control rules
-
-1. Select the region deliberately.
-2. Review AWS pricing before deployment.
-3. Use the smallest viable node configuration.
-4. Avoid unnecessary NAT infrastructure.
-5. Delete unused ALBs.
-6. Delete EKS when not needed.
-7. Decide whether PostgreSQL data must survive teardown.
-8. Retain ECR unless intentionally deleting it.
-9. Configure AWS Budget alerts.
-10. Verify AWS resources after cleanup.
-
-Do not promise a fixed project cost. Actual spending depends on region, configuration, runtime and usage.
-
----
-
-# 8. Security Requirements
-
-Security is implemented alongside the relevant engineering milestones.
-
-## 8.1 AWS identity and access
-
-- No AWS keys committed to Git.
-- No permanent AWS credentials in GitHub Actions.
-- GitHub OIDC for CI/CD.
-- Restricted repository and branch trust.
-- Least-privilege IAM policies.
-- Separate IRSA roles for AWS-integrated workloads.
-
-## 8.2 Kubernetes security
-
-- Dedicated namespace.
-- PostgreSQL internal only.
-- FastAPI internal only.
-- Kubernetes Secrets for credentials.
-- Real Secret manifests excluded from Git.
-- Appropriate resource requests and limits.
-- Health probes.
-- Minimal workload permissions.
-
-## 8.3 Container security
-
-- Trivy scans both images.
-- CRITICAL findings with available fixes block publishing.
-- Unfixed vulnerabilities follow the selected ignore policy.
-- Third-party Actions pinned to verified full SHAs.
-- Commit SHA image tags.
-- No deployment based on mutable `latest`.
-
-## 8.4 Honest security claims
-
-A passing Trivy scan does not prove an image is completely secure.
-
-GitHub OIDC does not automatically guarantee least privilege.
-
-Kubernetes Secrets are not a complete secret-management or rotation solution.
-
-Document these limitations accurately.
-
----
-
-# 9. Engineering Execution Method
-
-This is a learning project, not a configuration-copying exercise.
-
-For every milestone, follow the same process.
-
-## Step 1 — Understand
-
-Explain:
-
-- What the component does.
-- Why it is required.
-- How it connects to the existing architecture.
-- Which AWS or Kubernetes resources are involved.
-
-## Step 2 — Design
-
-Identify:
-
-- Files to create or modify.
-- Commands to execute.
-- Dependencies.
-- Expected outcomes.
-- Common failure modes.
-- Security and lifecycle risks.
-
-## Step 3 — Implement
-
-I write the configuration and application code myself.
-
-Do not automatically generate the entire project implementation.
-
-## Step 4 — Review
-
-Review my implementation before execution.
-
-Check:
-
-- Configuration correctness.
-- Security issues.
-- Missing dependencies.
-- IAM permissions.
-- Networking.
-- Resource lifecycle.
-- Destructive operations.
-
-## Step 5 — Test
-
-Execute the relevant commands and compare actual results with expected behavior.
-
-## Step 6 — Troubleshoot
-
-When something fails:
-
-1. Inspect logs.
-2. Inspect Kubernetes events.
-3. Inspect Terraform plans.
-4. Inspect IAM permissions.
-5. Identify the root cause.
-6. Apply the smallest appropriate fix.
-7. Repeat verification.
-
-## Step 7 — Complete
-
-Mark the milestone complete only when its verification requirements are satisfied.
-
-Then begin the next milestone.
-
-**Learning rule:** Explain the engineering reasoning behind commands and configurations rather than asking me to blindly copy them.
-
----
-
-# 10. Final Definition of Done
-
-The project is complete when all major engineering requirements are verified.
-
-## Application
-
-- [ ] React works locally.
-- [ ] FastAPI works locally.
-- [ ] PostgreSQL persists data.
-- [ ] Docker Compose starts all services.
-- [ ] Nginx serves frontend and proxies API requests.
-
-## Testing
-
-- [ ] pytest suite implemented.
-- [ ] All 12 tests pass.
-- [ ] Isolated test database verified.
-- [ ] Request validation verified.
-- [ ] Development data preserved.
-
-## AWS and Terraform
-
-- [ ] Terraform provisions both ECR repositories.
-- [ ] Terraform provisions GitHub OIDC and IAM.
-- [ ] eksctl provisions EKS.
-- [ ] Terraform configures EKS OIDC and IRSA.
-- [ ] EBS CSI driver works.
-- [ ] AWS Load Balancer Controller works.
-
-## Kubernetes
-
-- [ ] Namespace exists.
-- [ ] PostgreSQL StatefulSet works.
-- [ ] PostgreSQL PVC is Bound.
-- [ ] Backend Deployment works.
-- [ ] Frontend Deployment works.
-- [ ] Services route traffic correctly.
-- [ ] ALB Ingress provisions an ALB.
-- [ ] Application accessible through ALB.
-- [ ] CRUD operations work through UI.
-
-## CI/CD
-
-- [ ] GitHub Actions runs pytest.
-- [ ] Both Docker images build.
-- [ ] Both images pass the defined Trivy policy.
-- [ ] Images are published to ECR.
-- [ ] Commit SHA tags are used.
-- [ ] GitHub OIDC authentication works.
-- [ ] CD updates both Deployments.
-- [ ] Rollouts are verified.
-- [ ] Updated application is accessible.
-
-## Security and documentation
-
-- [ ] No permanent AWS keys in GitHub Actions.
-- [ ] IAM permissions appropriately scoped.
-- [ ] No real secrets committed.
-- [ ] Third-party Actions pinned to verified SHAs.
-- [ ] README documents architecture and deployment.
-- [ ] Known limitations documented.
-- [ ] Cost and teardown documented.
-
-## Lifecycle
-
-- [ ] Startup procedure works.
-- [ ] Teardown procedure works.
-- [ ] ALB deletion verified.
-- [ ] EBS retention/deletion intentional.
-- [ ] ECR retention intentional.
-- [ ] No unintended billable resources remain.
-
----
-
-# 11. Current Execution Position
-
-<badge-placeholder/>
-
-**Active milestone:** MILESTONE 1 — Backend Testing and Reliability
-
-Do not begin Terraform, AWS or EKS work yet.
-
-## Immediate tasks
-
-1. Review existing FastAPI implementation.
-2. Review Psycopg 3 connection handling.
-3. Create isolated `taskdb_test`.
-4. Configure `TEST_DATABASE_URL`.
-5. Create `tests/conftest.py`.
-6. Create `tests/test_tasks.py`.
-7. Implement the 12 test cases.
-8. Fix actual connection lifecycle issues.
-9. Add Pydantic request validation.
-10. Run `pytest -v`.
-11. Verify Docker Compose.
-12. Confirm development database data remains untouched.
-
-## Evidence required to advance
-
-Provide:
-
-- Test fixture implementation.
-- Complete test suite.
-- Relevant backend changes.
-- Complete pytest output.
-- Database isolation verification.
-- Docker Compose verification.
-
-Only after all Milestone 1 requirements pass will we begin Milestone 2.
-
----
-
-# Final Engineering Principles
-
-1. **One milestone at a time.**
-2. Preserve working application components.
-3. Do not expand project scope unnecessarily.
-4. Never blindly copy infrastructure configurations.
-5. Review security before deploying.
-6. Verify actual resource state, not just command exit codes.
-7. Protect persistent data.
-8. Understand AWS costs before provisioning.
-9. Document architectural trade-offs.
-10. Never claim production readiness without the engineering guarantees to support it.
-
-**Final objective:** Build a complete, demonstrable DevOps project and develop the ability to explain every major engineering decision in a technical interview.
-
-PLAN
+# ============================================================
+# TASKFLOW — FINAL PROJECT PLAN V3
+# ============================================================
+#
+# Project: TaskFlow — Full-Stack Application with CI/CD
+# Architecture: Docker + Terraform + AWS EC2 + k3s
+# Region: ap-southeast-2
+# Document: plan.md
+#
+# PURPOSE
+# Build, test, containerize, deploy, and automate a full-stack
+# application using modern DevOps and cloud infrastructure tools.
+#
+# This document defines the architecture, milestones, implementation
+# tasks, verification gates, security decisions, and final objectives.
+#
+# IMPORTANT ENGINEERING RULE:
+# Understand → Design → Implement → Review → Test → Troubleshoot → Verify.
+#
+# One milestone at a time. Do not skip verification gates.
+# The developer writes the implementation; code is reviewed before execution.
+#
+# ============================================================
+# 0. PROJECT OVERVIEW
+# ============================================================
+#
+# TaskFlow is a full-stack task management application.
+#
+# Frontend:
+# - React
+# - Vite
+# - Nginx
+#
+# Backend:
+# - Python
+# - FastAPI
+# - Psycopg 3
+#
+# Database:
+# - PostgreSQL
+#
+# Local development:
+# - Docker
+# - Docker Compose
+# - pytest
+#
+# Cloud infrastructure:
+# - AWS EC2
+# - Amazon ECR
+# - IAM
+# - Elastic IP
+# - Terraform
+#
+# Container orchestration:
+# - k3s (single-node Kubernetes)
+# - Kubernetes Deployments
+# - Kubernetes Services
+# - StatefulSet
+# - PersistentVolumeClaim
+#
+# CI/CD:
+# - GitHub Actions
+# - Trivy
+# - SSH deployment
+#
+# AWS constraints:
+# - Region: ap-southeast-2
+# - EKS unavailable due to account SCP restrictions.
+# - GitHub OIDC / IAM OIDC provider unavailable.
+# - ec2:DescribeImages is blocked by account SCP.
+# - Budget target: approximately $20/month.
+#
+# Revised architecture:
+# - Run k3s on one EC2 t3.small instance.
+# - Use Terraform to provision AWS resources.
+# - Use ECR to store frontend and backend images.
+# - Use GitHub Actions for CI and CD.
+# - Use static IAM access keys for GitHub-to-AWS authentication.
+# - Use SSH for GitHub Actions deployment to EC2.
+# - Use an EC2 instance profile for ECR image pulls.
+# - Use k3s ServiceLB to expose the frontend.
+#
+# This is a learning and demonstration environment.
+# It is not a highly available or production-ready platform.
+#
+# ============================================================
+# 1. PROJECT OBJECTIVES
+# ============================================================
+#
+# 1. Develop a full-stack React + FastAPI + PostgreSQL application.
+# 2. Run the complete application locally using Docker Compose.
+# 3. Implement automated backend testing using pytest.
+# 4. Provision AWS infrastructure using Terraform.
+# 5. Install and configure k3s on an EC2 instance.
+# 6. Deploy frontend, backend, and PostgreSQL to Kubernetes.
+# 7. Store Docker images in Amazon ECR.
+# 8. Build a GitHub Actions CI pipeline.
+# 9. Build a GitHub Actions CD pipeline.
+# 10. Scan Docker images using Trivy.
+# 11. Document architecture, security decisions, and limitations.
+# 12. Demonstrate an automated deployment from GitHub to AWS.
+#
+# Final application URL:
+#
+# http://<EC2_ELASTIC_IP>/
+#
+# ============================================================
+# 2. TARGET ARCHITECTURE
+# ============================================================
+#
+# DEVELOPER
+#    |
+#    v
+# GITHUB REPOSITORY
+#    |
+#    v
+# GITHUB ACTIONS
+#    |
+#    +-----------------------------------+
+#    |                                   |
+#    v                                   v
+# CI PIPELINE                        CD PIPELINE
+#    |                                   |
+#    v                                   v
+# Run pytest                        SSH into EC2
+#    |                                   |
+#    v                                   v
+# Build Docker images               Refresh ECR pull secret
+#    |                                   |
+#    v                                   v
+# Trivy security scan               Update Kubernetes images
+#    |                                   |
+#    v                                   v
+# Push images to ECR                Wait for rollout
+#                                        |
+#                                        v
+#                                    Health check
+#
+# AWS ECR
+#    |
+#    v
+# EC2 t3.small
+#    |
+#    v
+# k3s single-node cluster
+#    |
+#    +--------------------------------------------+
+#    |                                            |
+#    v                                            v
+# Frontend Service                            Backend Service
+# LoadBalancer                                ClusterIP
+#    |                                            |
+#    v                                            v
+# Frontend Pods (Nginx)                       Backend Pods
+#    |                                            |
+#    | /tasks, /health, /docs                     |
+#    +--------------------->----------------------+
+#                                                 |
+#                                                 v
+#                                        PostgreSQL Service
+#                                                 |
+#                                                 v
+#                                        PostgreSQL StatefulSet
+#                                                 |
+#                                                 v
+#                                        PersistentVolumeClaim
+#                                        local-path storage
+#
+# Network flow:
+#
+# Internet
+#    |
+#    v
+# EC2 Elastic IP
+#    |
+#    v
+# k3s ServiceLB — port 80
+#    |
+#    v
+# Frontend Nginx
+#    |
+#    +---- React static files
+#    |
+#    +---- /tasks --------------> backend:8000
+#    |
+#    +---- /health -------------> backend:8000
+#    |
+#    +---- /docs ---------------> backend:8000
+#                                      |
+#                                      v
+#                                  PostgreSQL
+#
+# Architecture rules:
+# - Only the frontend is externally exposed.
+# - Backend uses an internal ClusterIP Service.
+# - PostgreSQL uses an internal Service.
+# - PostgreSQL port 5432 is not publicly exposed.
+# - Backend port 8000 is not publicly exposed.
+# - Nginx handles frontend and API routing.
+#
+# ============================================================
+# 3. TECHNOLOGY STACK
+# ============================================================
+#
+# Frontend:
+# - React
+# - Vite
+# - Nginx
+#
+# Backend:
+# - FastAPI
+# - Psycopg 3
+# - Python
+#
+# Database:
+# - PostgreSQL
+#
+# Local development:
+# - Docker
+# - Docker Compose
+# - pytest
+#
+# Infrastructure:
+# - Terraform
+# - AWS EC2
+# - AWS ECR
+# - AWS IAM
+# - Elastic IP
+#
+# Orchestration:
+# - k3s
+# - Kubernetes
+# - StatefulSet
+# - PersistentVolumeClaim
+# - Services
+#
+# CI/CD:
+# - GitHub Actions
+# - Trivy
+# - SSH
+#
+# ============================================================
+# 4. ARCHITECTURE DECISION RECORD
+# ============================================================
+#
+# ADR-0001: Use k3s instead of EKS.
+#
+# Context:
+# The original architecture planned to use EKS, GitHub OIDC,
+# IRSA, and an Application Load Balancer.
+#
+# AWS account restrictions prevent the required EKS and OIDC
+# infrastructure from being provisioned.
+#
+# Decision:
+# - Use k3s on one EC2 instance.
+# - Use static IAM access keys for GitHub Actions.
+# - Use SSH for deployment.
+# - Use an EC2 instance profile for ECR image pulls.
+# - Use k3s ServiceLB instead of an AWS Load Balancer.
+#
+# SSH access decision:
+# - Security group allows inbound SSH port 22 from 0.0.0.0/0.
+# - GitHub-hosted runners have dynamic outbound IP addresses.
+# - SSH key-based authentication is required.
+# - PasswordAuthentication must be disabled.
+# - Consider fail2ban as additional protection.
+# - This is a documented demonstration-environment trade-off.
+#
+# Production alternative:
+# - AWS Systems Manager Session Manager, or
+# - A self-hosted runner with a static egress IP.
+#
+# Consequences:
+# - No managed Kubernetes control plane.
+# - Single-node cluster; no high availability.
+# - Static credentials require secure storage and rotation.
+# - SSH is internet-accessible.
+# - PostgreSQL local-path storage is node-local.
+# - No automated database backup system.
+# - This architecture is not production-ready.
+#
+# Store the full decision in:
+#
+# docs/adr/ADR-0001.md
+#
+# ============================================================
+# 5. PROJECT SCOPE
+# ============================================================
+#
+# INCLUDED:
+# - React frontend
+# - FastAPI backend
+# - PostgreSQL
+# - Dockerfiles
+# - Docker Compose
+# - pytest
+# - Terraform
+# - AWS EC2
+# - AWS ECR
+# - IAM
+# - Elastic IP
+# - k3s
+# - Kubernetes Deployments
+# - Kubernetes Services
+# - StatefulSet
+# - PersistentVolumeClaim
+# - GitHub Actions
+# - Trivy
+# - SSH deployment
+# - Nginx reverse proxy
+#
+# EXCLUDED:
+# - EKS
+# - ALB
+# - IRSA
+# - GitHub OIDC
+# - RDS
+# - Redis
+# - Secrets Manager integration
+# - External Secrets Operator
+# - NetworkPolicies
+# - HPA
+# - PDB
+# - ArgoCD
+# - Prometheus
+# - Grafana
+# - Service mesh
+# - Multi-region deployment
+# - Jenkins
+# - Terraform Cloud
+#
+# KNOWN LIMITATIONS:
+# - Single-node Kubernetes.
+# - No high availability.
+# - PostgreSQL storage is node-local.
+# - No automated database backups.
+# - No automated secret rotation.
+# - Static IAM access keys are used.
+# - SSH is exposed to the internet for hosted-runner compatibility.
+# - No observability stack.
+# - No production disaster recovery.
+#
+# ============================================================
+# 6. REPOSITORY STRUCTURE
+# ============================================================
+#
+# TaskFlow/
+# |
+# +-- frontend/
+# |   +-- src/
+# |   +-- Dockerfile
+# |   +-- nginx.conf
+# |
+# +-- backend/
+# |   +-- app/
+# |   +-- Dockerfile
+# |   +-- requirements.txt
+# |
+# +-- tests/
+# |   +-- conftest.py
+# |   +-- test_tasks.py
+# |
+# +-- infra/
+# |   +-- terraform/
+# |       +-- main.tf
+# |       +-- variables.tf
+# |       +-- outputs.tf
+# |       +-- terraform.tfvars.example
+# |
+# +-- k8s/
+# |   +-- namespace.yaml
+# |   +-- postgres/
+# |   |   +-- service.yaml
+# |   |   +-- statefulset.yaml
+# |   +-- backend/
+# |   |   +-- deployment.yaml
+# |   |   +-- service.yaml
+# |   +-- frontend/
+# |       +-- deployment.yaml
+# |       +-- service.yaml
+# |
+# +-- .github/
+# |   +-- workflows/
+# |       +-- ci-cd.yml
+# |
+# +-- deploy/
+# |   +-- install-k3s.sh
+# |   +-- up.sh
+# |   +-- down.sh
+# |
+# +-- docs/
+# |   +-- adr/
+# |       +-- ADR-0001.md
+# |
+# +-- docker-compose.yml
+# +-- .gitignore
+# +-- README.md
+# +-- plan.md
+#
+# ============================================================
+# MILESTONE 1 — BACKEND TESTING AND RELIABILITY
+# ============================================================
+#
+# OBJECTIVE:
+# Verify backend functionality and ensure automated tests use
+# an isolated test database without modifying development data.
+#
+# 1.1 Verify the existing application
+#
+# [ ] Inspect the FastAPI application entry point.
+# [ ] Verify the actual API routes.
+# [ ] Verify the database connection implementation.
+# [ ] Verify the actual database schema.
+# [ ] Verify health endpoint behavior.
+# [ ] Verify Docker Compose service configuration.
+#
+# 1.2 Configure test database
+#
+# [ ] Install pytest.
+# [ ] Install httpx.
+# [ ] Install Psycopg 3.
+# [ ] Create taskdb_test if it does not exist.
+# [ ] Verify test database connection.
+# [ ] Ensure tests do not use the development database.
+# [ ] Ensure DATABASE_URL is configured before app import
+#     if the application reads it during import.
+# [ ] Ensure the test database schema is initialized using
+#     the project's actual schema or migration mechanism.
+#
+# Test database:
+# taskdb_test
+#
+# Development database:
+# taskdb
+#
+# These databases must remain separate.
+#
+# 1.3 Implement and verify tests
+#
+# [ ] Health endpoint returns expected response.
+# [ ] Create task works.
+# [ ] List tasks works.
+# [ ] Retrieve existing task works.
+# [ ] Retrieve missing task returns 404.
+# [ ] Invalid input returns 422.
+# [ ] Update task works.
+# [ ] Update missing task returns 404.
+# [ ] Delete task works.
+# [ ] Delete missing task returns 404.
+# [ ] Database connections close correctly.
+# [ ] Test records are isolated.
+#
+# 1.4 Test commands
+#
+# Run from the repository root:
+#
+# pytest -v tests/test_tasks.py::test_health
+# pytest -v
+#
+# Verify containers:
+#
+# docker compose ps
+# docker compose logs backend
+# docker compose logs db
+#
+# Verify database isolation:
+# - Check development database records before tests.
+# - Run tests.
+# - Check development database records after tests.
+# - Confirm no development records were changed or deleted.
+#
+# 1.5 Completion gate
+#
+# [ ] All tests pass against the current working tree.
+# [ ] Test database is isolated.
+# [ ] Development database remains unchanged.
+# [ ] Actual API contract is covered.
+# [ ] Docker Compose still works.
+# [ ] Existing records persist.
+#
+# IMPORTANT:
+# Earlier notes reported 12/12 tests passing.
+# Re-verify this result before marking M1 complete.
+#
+# Do not proceed until this milestone is verified.
+#
+# ============================================================
+# MILESTONE 2 — AWS FOUNDATION AND TERRAFORM
+# ============================================================
+#
+# OBJECTIVE:
+# Provision AWS infrastructure using Terraform.
+#
+# Resources:
+# - EC2 t3.small
+# - ECR backend repository
+# - ECR frontend repository
+# - IAM CI user
+# - IAM policy for ECR push
+# - EC2 IAM role
+# - EC2 instance profile
+# - SSH key pair
+# - Security group
+# - Elastic IP
+#
+# ------------------------------------------------------------
+# 2.1 Verify prerequisites
+# ------------------------------------------------------------
+#
+# [ ] Verify AWS CLI installation.
+# [ ] Verify Terraform installation.
+# [ ] Verify Docker installation.
+# [ ] Verify SSH installation.
+# [ ] Verify AWS identity.
+# [ ] Verify AWS region.
+#
+# Commands:
+#
+# aws --version
+# terraform --version
+# docker --version
+# ssh -V
+# aws sts get-caller-identity
+# aws configure get region
+#
+# Required region:
+# ap-southeast-2
+#
+# Generate an SSH key pair if one does not already exist:
+#
+# ssh-keygen -t ed25519 \
+#   -f ~/.ssh/taskflow-key \
+#   -C "taskflow-ci"
+#
+# [ ] Keep the private key secure.
+# [ ] Never commit the private key.
+# [ ] Verify the public key exists.
+#
+# ------------------------------------------------------------
+# 2.2 Configure AWS budget notifications
+# ------------------------------------------------------------
+#
+# [ ] Create an AWS Budget.
+# [ ] Set notification thresholds.
+# [ ] Use approximately $15 as an early warning threshold.
+# [ ] Monitor actual spending in Cost Explorer.
+#
+# IMPORTANT:
+# AWS Budgets are alerts, not guaranteed spending caps.
+# They do not automatically prevent charges.
+#
+# ------------------------------------------------------------
+# 2.3 Prepare Terraform configuration
+# ------------------------------------------------------------
+#
+# Create:
+#
+# infra/terraform/main.tf
+# infra/terraform/variables.tf
+# infra/terraform/outputs.tf
+#
+# Required variables:
+#
+# - region
+# - project
+# - instance_type
+# - ubuntu_ami
+# - ssh_public_key
+# - admin_cidr
+#
+# Planned values:
+#
+# region = ap-southeast-2
+# project = taskflow
+# instance_type = t3.small
+#
+# AMI REQUIREMENT:
+#
+# ec2:DescribeImages is blocked by the AWS account SCP.
+#
+# Therefore:
+# - Do not use data "aws_ami".
+# - Obtain the Ubuntu 22.04 LTS AMI ID manually from AWS Console.
+# - Verify the AMI belongs to ap-southeast-2.
+# - Verify the intended CPU architecture.
+# - Hardcode the verified AMI ID in Terraform variables.
+# - Update the AMI manually when changing region or Ubuntu version.
+#
+# Example variable:
+#
+# ubuntu_ami = "ami-<verified-real-id>"
+#
+# Do not leave the placeholder in the final configuration.
+#
+# ------------------------------------------------------------
+# 2.4 Define Terraform infrastructure
+# ------------------------------------------------------------
+#
+# AWS provider:
+# - Use ap-southeast-2.
+# - Define required Terraform and provider versions.
+#
+# ECR:
+# - taskflow-backend repository.
+# - taskflow-frontend repository.
+# - Enable image scanning on push.
+#
+# IAM CI user:
+# - ECR authorization token permission.
+# - ECR image upload permissions.
+# - Restrict repository actions to required repositories
+#   where practical.
+#
+# EC2 IAM role:
+# - EC2 assume-role trust policy.
+# - ECR image pull permissions.
+# - Use least privilege where practical.
+#
+# Instance profile:
+# - Attach EC2 IAM role.
+#
+# SSH key pair:
+# - Use generated public key.
+#
+# Security group:
+# - TCP port 80 from 0.0.0.0/0.
+# - TCP port 22 from 0.0.0.0/0.
+# - Required outbound access.
+#
+# SSH SECURITY DECISION:
+# SSH port 22 is open to 0.0.0.0/0 to support GitHub-hosted
+# runners with dynamic IP addresses.
+#
+# Key-only authentication is required.
+# PasswordAuthentication must be disabled.
+# Consider fail2ban as additional protection.
+#
+# This exposure must be documented as a security trade-off.
+#
+# EC2:
+# - Ubuntu 22.04 LTS.
+# - Instance type t3.small.
+# - EBS root volume.
+# - EC2 instance profile attached.
+#
+# Elastic IP:
+# - Allocate an Elastic IP.
+# - Associate it with EC2.
+#
+# TERRAFORM STATE WARNING:
+#
+# Terraform state can contain sensitive information, including
+# generated IAM access key secrets.
+#
+# Sensitive outputs only hide values from normal display.
+# They do not encrypt Terraform state.
+#
+# [ ] Never commit terraform.tfstate.
+# [ ] Never commit terraform.tfstate.backup.
+# [ ] Protect state files and saved plans.
+# [ ] Restrict access to state.
+# [ ] Use encrypted storage if remote state is introduced.
+#
+# ------------------------------------------------------------
+# 2.5 Define Terraform outputs
+# ------------------------------------------------------------
+#
+# Required outputs:
+#
+# - ecr_backend_url
+# - ecr_frontend_url
+# - ec2_public_ip
+# - ci_access_key_id (sensitive)
+# - ci_secret_access_key (sensitive)
+#
+# Protect all sensitive values.
+#
+# ------------------------------------------------------------
+# 2.6 Validate and deploy Terraform
+# ------------------------------------------------------------
+#
+# Run from infra/terraform:
+#
+# terraform fmt
+# terraform init
+# terraform validate
+# terraform plan -out=tfplan
+#
+# Review:
+# - AWS region.
+# - AMI ID.
+# - Instance type.
+# - ECR repositories.
+# - IAM permissions.
+# - Security group.
+# - Elastic IP.
+# - EBS volume.
+# - Estimated cost.
+#
+# Only apply after reviewing the plan:
+#
+# terraform apply tfplan
+#
+# ------------------------------------------------------------
+# 2.7 Verify AWS infrastructure
+# ------------------------------------------------------------
+#
+# [ ] EC2 instance is running.
+# [ ] ECR repositories exist.
+# [ ] IAM CI user exists.
+# [ ] EC2 instance profile is attached.
+# [ ] Elastic IP is associated.
+# [ ] SSH access works.
+#
+# Verify ECR:
+#
+# aws ecr describe-repositories --region ap-southeast-2
+#
+# Verify EC2:
+#
+# aws ec2 describe-instances --region ap-southeast-2
+#
+# Verify SSH:
+#
+# ssh -i ~/.ssh/taskflow-key \
+#   ubuntu@<EC2_PUBLIC_IP> \
+#   'uname -a'
+#
+# Verify Terraform outputs:
+#
+# terraform output ecr_backend_url
+# terraform output ecr_frontend_url
+# terraform output ec2_public_ip
+#
+# ------------------------------------------------------------
+# 2.8 Configure GitHub Secrets
+# ------------------------------------------------------------
+#
+# GitHub repository:
+# Settings → Secrets and variables → Actions
+#
+# Required secrets:
+#
+# AWS_REGION
+# AWS_ACCESS_KEY_ID
+# AWS_SECRET_ACCESS_KEY
+# ECR_BACKEND_REPO
+# ECR_FRONTEND_REPO
+# EC2_HOST
+# EC2_SSH_PRIVATE_KEY
+# EC2_USER
+#
+# EC2_USER:
+# ubuntu
+#
+# Authentication:
+# - Use static IAM access keys.
+# - Do not use role-to-assume or OIDC templates.
+# - Keep secrets out of source code and workflow logs.
+#
+# ------------------------------------------------------------
+# 2.9 Milestone 2 completion gate
+# ------------------------------------------------------------
+#
+# [ ] AWS CLI works.
+# [ ] AWS identity verified.
+# [ ] Correct region configured.
+# [ ] Budget notifications configured.
+# [ ] SSH key generated.
+# [ ] AMI manually verified and hardcoded.
+# [ ] No aws_ami data source used.
+# [ ] Terraform initialized.
+# [ ] Terraform validation passes.
+# [ ] Terraform plan reviewed.
+# [ ] EC2 created.
+# [ ] ECR repositories created.
+# [ ] IAM resources created.
+# [ ] Instance profile attached.
+# [ ] Elastic IP associated.
+# [ ] SSH works.
+# [ ] GitHub Secrets configured.
+# [ ] Terraform state protected.
+# [ ] No credentials committed.
+#
+# ============================================================
+# MILESTONE 3 — K3S INSTALLATION ON EC2
+# ============================================================
+#
+# OBJECTIVE:
+# Install a single-node k3s cluster on the EC2 instance.
+#
+# 3.1 Connect to EC2
+#
+# [ ] SSH into EC2.
+# [ ] Verify Ubuntu version.
+# [ ] Verify available CPU and memory.
+# [ ] Verify disk space.
+# [ ] Update system packages.
+#
+# 3.2 Install k3s
+#
+# Install k3s with Traefik disabled:
+#
+# curl -sfL https://get.k3s.io | \
+#   INSTALL_K3S_EXEC="--disable traefik" sh -
+#
+# Keep k3s ServiceLB enabled.
+#
+# 3.3 Configure kubectl access
+#
+# [ ] Verify k3s service.
+# [ ] Configure kubeconfig access.
+# [ ] Verify kubectl commands.
+#
+# 3.4 Verify cluster
+#
+# Commands:
+#
+# sudo k3s kubectl get nodes -o wide
+# sudo k3s kubectl get pods -A
+# sudo k3s kubectl get storageclass
+#
+# Expected:
+# - One Kubernetes node.
+# - Node status Ready.
+# - local-path StorageClass available.
+# - Traefik disabled.
+# - ServiceLB available.
+#
+# 3.5 Resource planning
+#
+# Instance:
+# t3.small — 2 vCPU, 2 GiB RAM.
+#
+# Resource budget is limited.
+#
+# Expected workloads:
+# - k3s system components.
+# - PostgreSQL.
+# - Two backend pods.
+# - Two frontend pods.
+#
+# Monitor actual resource use.
+#
+# If pods become Pending or OOMKilled:
+# - Inspect kubectl describe pod.
+# - Inspect node memory and CPU.
+# - Inspect pod requests and limits.
+# - Reduce backend replicas to 1.
+# - Reduce frontend replicas to 1.
+#
+# Initial deployment must not assume that two replicas
+# will fit under every workload condition.
+#
+# Do not add unnecessary system components or monitoring
+# workloads to this small instance.
+#
+# 3.6 Completion gate
+#
+# [ ] k3s installed.
+# [ ] Node Ready.
+# [ ] local-path StorageClass available.
+# [ ] Traefik disabled.
+# [ ] ServiceLB enabled.
+# [ ] CPU and memory capacity reviewed.
+# [ ] kubectl access verified.
+#
+# ============================================================
+# MILESTONE 4 — KUBERNETES MANIFESTS AND DEPLOYMENT
+# ============================================================
+#
+# OBJECTIVE:
+# Deploy PostgreSQL, FastAPI, and React to k3s.
+#
+# ------------------------------------------------------------
+# 4.1 Create namespace
+# ------------------------------------------------------------
+#
+# File:
+# k8s/namespace.yaml
+#
+# Namespace:
+# taskflow
+#
+# ------------------------------------------------------------
+# 4.2 Deploy PostgreSQL
+# ------------------------------------------------------------
+#
+# Files:
+#
+# k8s/postgres/service.yaml
+# k8s/postgres/statefulset.yaml
+#
+# Kubernetes Secret:
+# - db-credentials
+#
+# Required values:
+# - POSTGRES_USER
+# - POSTGRES_PASSWORD
+# - POSTGRES_DB
+# - DATABASE_URL
+#
+# Do not commit populated Secret manifests.
+#
+# Service:
+# - Name: postgres.
+# - Type: Headless.
+# - Port: 5432.
+#
+# StatefulSet:
+# - Name: postgres.
+# - One replica.
+# - PostgreSQL 16 image.
+# - PersistentVolumeClaim template.
+# - Readiness probe using pg_isready.
+#
+# Storage:
+# - StorageClass: local-path.
+# - Access mode: ReadWriteOnce.
+# - Initial claim size: 5Gi.
+#
+# IMPORTANT:
+# local-path storage is node-local.
+# It is not high-availability storage.
+# It does not protect against EC2 or EBS loss.
+#
+# Do not delete the PVC during routine application cleanup.
+#
+# ------------------------------------------------------------
+# 4.3 Deploy backend
+# ------------------------------------------------------------
+#
+# Files:
+#
+# k8s/backend/deployment.yaml
+# k8s/backend/service.yaml
+#
+# Deployment:
+# - Name: backend.
+# - Initial replicas: 2, subject to node capacity.
+# - Image from ECR.
+# - Container port: 8000.
+# - imagePullSecrets: ecr-registry.
+# - DATABASE_URL from db-credentials Secret.
+# - Readiness probe: /health.
+# - Liveness probe: /health.
+#
+# If resource pressure causes Pending or OOMKilled pods:
+# reduce backend replicas to 1.
+#
+# Service:
+# - Name: backend.
+# - Type: ClusterIP.
+# - Port: 8000.
+# - Target port: 8000.
+#
+# Backend must not be publicly exposed.
+#
+# ------------------------------------------------------------
+# 4.4 Deploy frontend
+# ------------------------------------------------------------
+#
+# Files:
+#
+# k8s/frontend/deployment.yaml
+# k8s/frontend/service.yaml
+#
+# Deployment:
+# - Name: frontend.
+# - Initial replicas: 2, subject to node capacity.
+# - Image from ECR.
+# - Container port: 80.
+# - imagePullSecrets: ecr-registry.
+#
+# If resource pressure causes Pending or OOMKilled pods:
+# reduce frontend replicas to 1.
+#
+# Service:
+# - Name: frontend.
+# - Type: LoadBalancer.
+# - Port: 80.
+# - Target port: 80.
+#
+# k3s ServiceLB exposes the frontend through the EC2 node.
+# The service is reached through the EC2 Elastic IP.
+#
+# If the Elastic IP is released or disassociated, the stable
+# external address is lost.
+#
+# ------------------------------------------------------------
+# 4.5 Configure Nginx reverse proxy
+# ------------------------------------------------------------
+#
+# File:
+# frontend/nginx.conf
+#
+# IMPORTANT DOCKER COMPOSE VS KUBERNETES DIFFERENCE:
+#
+# The current local Docker Compose configuration may use:
+#
+# proxy_pass http://app:8000;
+#
+# The Kubernetes backend Service is named:
+#
+# backend
+#
+# Therefore, the Kubernetes Nginx configuration must use:
+#
+# proxy_pass http://backend:8000;
+#
+# Update every applicable proxy_pass directive for:
+# - /tasks
+# - /health
+# - /docs
+#
+# Verify the actual Nginx location blocks and trailing-slash
+# behavior before changing the configuration.
+#
+# Do not assume Docker Compose and Kubernetes service names
+# are interchangeable.
+#
+# Nginx must:
+# - Serve the React production build.
+# - Proxy API requests to the backend Service.
+# - Preserve the intended API paths.
+# - Support frontend route fallback as required by React.
+#
+# Verify the built frontend image contains the correct
+# Kubernetes Nginx configuration.
+#
+# ------------------------------------------------------------
+# 4.6 Build and push bootstrap images
+# ------------------------------------------------------------
+#
+# [ ] Build backend image.
+# [ ] Build frontend image.
+# [ ] Authenticate Docker to ECR.
+# [ ] Tag images with bootstrap.
+# [ ] Push backend image.
+# [ ] Push frontend image.
+# [ ] Verify both images exist in ECR.
+#
+# Use the actual repository URLs from Terraform outputs.
+#
+# ------------------------------------------------------------
+# 4.7 Create ECR imagePullSecret and apply manifests
+# ------------------------------------------------------------
+#
+# ECR AUTHENTICATION WARNING:
+#
+# ECR authorization tokens expire after 12 hours.
+#
+# The Kubernetes imagePullSecret named ecr-registry must be
+# refreshed before any deployment or image pull that occurs
+# after the token has expired.
+#
+# Do not treat the initial bootstrap token as permanent.
+#
+# Before applying or updating workloads:
+# [ ] Check when the ECR token was last refreshed.
+# [ ] Obtain a fresh ECR login password.
+# [ ] Re-create or update ecr-registry.
+# [ ] Verify the Secret exists in the taskflow namespace.
+#
+# Deployment order:
+#
+# 1. Namespace.
+# 2. PostgreSQL credentials Secret.
+# 3. PostgreSQL Service.
+# 4. PostgreSQL StatefulSet.
+# 5. Wait for PostgreSQL readiness.
+# 6. Refresh/create ecr-registry.
+# 7. Backend Deployment and Service.
+# 8. Frontend Deployment and Service.
+#
+# Apply actual manifests after reviewing them.
+#
+# Use secure temporary handling for database credentials.
+# Remove temporary secret material after applying.
+#
+# ------------------------------------------------------------
+# 4.8 Verify Kubernetes deployment
+# ------------------------------------------------------------
+#
+# Commands:
+#
+# sudo k3s kubectl -n taskflow get pods -o wide
+# sudo k3s kubectl -n taskflow get services
+# sudo k3s kubectl -n taskflow get pvc
+# sudo k3s kubectl -n taskflow get events
+#
+# Inspect resource use:
+#
+# sudo k3s kubectl top nodes
+# sudo k3s kubectl top pods -n taskflow
+#
+# If metrics are unavailable, use node and container metrics
+# available from the system rather than assuming top works.
+#
+# Verify:
+# - PostgreSQL pod Ready.
+# - PostgreSQL PVC Bound.
+# - Backend pods Ready.
+# - Frontend pods Ready.
+# - Frontend Service available.
+# - Backend Service internal.
+# - PostgreSQL Service internal.
+#
+# ------------------------------------------------------------
+# 4.9 End-to-end application verification
+# ------------------------------------------------------------
+#
+# Browser:
+#
+# http://<EC2_ELASTIC_IP>/
+# http://<EC2_ELASTIC_IP>/health
+# http://<EC2_ELASTIC_IP>/docs
+#
+# Verify:
+# [ ] React UI loads.
+# [ ] Nginx serves static assets.
+# [ ] /health reaches FastAPI.
+# [ ] /docs reaches FastAPI Swagger UI.
+# [ ] Create task works.
+# [ ] List tasks works.
+# [ ] Update task works.
+# [ ] Delete task works.
+# [ ] Data persists after PostgreSQL pod restart.
+#
+# ------------------------------------------------------------
+# 4.10 Milestone 4 completion gate
+# ------------------------------------------------------------
+#
+# [ ] Namespace exists.
+# [ ] PostgreSQL pod Ready.
+# [ ] PVC Bound.
+# [ ] PostgreSQL data persists after pod restart.
+# [ ] Backend Deployment Ready.
+# [ ] Frontend Deployment Ready.
+# [ ] Frontend LoadBalancer Service works.
+# [ ] Nginx uses backend:8000 in Kubernetes.
+# [ ] React UI reachable through Elastic IP.
+# [ ] API routes work through Nginx.
+# [ ] Swagger docs reachable.
+# [ ] CRUD works end-to-end.
+# [ ] Backend is not publicly exposed.
+# [ ] PostgreSQL is not publicly exposed.
+# [ ] Resource usage is acceptable.
+# [ ] ECR token refresh procedure verified.
+#
+# ============================================================
+# MILESTONE 5 — GITHUB ACTIONS CI
+# ============================================================
+#
+# OBJECTIVE:
+# Automate testing, Docker image builds, security scanning,
+# and ECR publishing.
+#
+# File:
+#
+# .github/workflows/ci-cd.yml
+#
+# ------------------------------------------------------------
+# 5.1 Configure workflow triggers
+# ------------------------------------------------------------
+#
+# Pull requests:
+# - Run automated tests.
+#
+# Push to main:
+# - Run tests.
+# - Build images.
+# - Scan images.
+# - Push images to ECR.
+#
+# Image tags:
+# - Use github.sha.
+# - Avoid relying only on mutable latest tags.
+#
+# ------------------------------------------------------------
+# 5.2 Create test job
+# ------------------------------------------------------------
+#
+# Runner:
+# ubuntu-latest
+#
+# PostgreSQL service:
+# - Image: postgres:16-alpine.
+# - Database: taskdb_test.
+# - User: postgres.
+# - Password: test.
+#
+# Steps:
+#
+# [ ] Checkout repository.
+# [ ] Set up Python.
+# [ ] Install backend requirements.
+# [ ] Install test dependencies if required.
+# [ ] Wait for PostgreSQL readiness.
+# [ ] Configure test DATABASE_URL.
+# [ ] Initialize test schema using the actual project mechanism.
+# [ ] Run pytest -v.
+#
+# IMPORTANT:
+# CI tests must use the temporary PostgreSQL service.
+# Never run CI tests against the cloud or development database.
+#
+# ------------------------------------------------------------
+# 5.3 Create build and push job
+# ------------------------------------------------------------
+#
+# This job runs only after the test job succeeds.
+#
+# Steps:
+#
+# [ ] Checkout repository.
+# [ ] Configure AWS credentials.
+# [ ] Authenticate Docker to ECR.
+# [ ] Build backend image.
+# [ ] Build frontend image.
+# [ ] Tag images with github.sha.
+# [ ] Scan backend image with Trivy.
+# [ ] Scan frontend image with Trivy.
+# [ ] Fail on CRITICAL vulnerabilities according to policy.
+# [ ] Push both images to ECR.
+#
+# AWS authentication:
+#
+# Use:
+# aws-actions/configure-aws-credentials@v4
+#
+# Configure using:
+# - aws-access-key-id
+# - aws-secret-access-key
+# - aws-region
+#
+# Do not use:
+# - role-to-assume
+# - GitHub OIDC
+#
+# The current architecture uses static IAM access keys.
+#
+# ------------------------------------------------------------
+# 5.4 Trivy security scanning
+# ------------------------------------------------------------
+#
+# Scan both frontend and backend images.
+#
+# Requirements:
+# - Fail the workflow on CRITICAL vulnerabilities according
+#   to the chosen scan policy.
+# - Review vulnerability reports.
+# - Use a verified immutable action commit SHA.
+# - Pin aquasecurity/trivy-action to a real 40-character SHA.
+#
+# IMPORTANT:
+# Never use a fabricated or placeholder SHA.
+# Verify the selected SHA from the official action repository.
+# Do not rely on an unverified version copied from an old plan.
+#
+# ------------------------------------------------------------
+# 5.5 Verify CI pipeline
+# ------------------------------------------------------------
+#
+# [ ] Pull request triggers test job.
+# [ ] PostgreSQL service becomes healthy.
+# [ ] Tests pass.
+# [ ] Failed tests block image publishing.
+# [ ] Push to main triggers image build.
+# [ ] Backend image builds.
+# [ ] Frontend image builds.
+# [ ] Trivy scans both images.
+# [ ] Critical findings fail according to policy.
+# [ ] ECR receives SHA-tagged images.
+# [ ] No credentials appear in logs.
+#
+# ------------------------------------------------------------
+# 5.6 Milestone 5 completion gate
+# ------------------------------------------------------------
+#
+# [ ] Workflow syntax valid.
+# [ ] CI test job passes.
+# [ ] Image build job passes.
+# [ ] Trivy scans complete.
+# [ ] ECR publishing succeeds.
+# [ ] Image tags match GitHub commit SHA.
+# [ ] No secrets committed or exposed.
+#
+# ============================================================
+# MILESTONE 6 — GITHUB ACTIONS CD
+# ============================================================
+#
+# OBJECTIVE:
+# Automatically deploy new images to the k3s cluster after CI.
+#
+# Deployment flow:
+#
+# Git push
+#    |
+#    v
+# CI tests
+#    |
+#    v
+# Build images
+#    |
+#    v
+# Trivy scan
+#    |
+#    v
+# Push to ECR
+#    |
+#    v
+# SSH into EC2
+#    |
+#    v
+# Refresh ECR imagePullSecret
+#    |
+#    v
+# Update Kubernetes images
+#    |
+#    v
+# Wait for rollouts
+#    |
+#    v
+# Health check
+#
+# ------------------------------------------------------------
+# 6.1 Configure SSH in GitHub Actions
+# ------------------------------------------------------------
+#
+# Required steps:
+#
+# [ ] Create ~/.ssh directory.
+# [ ] Write EC2_SSH_PRIVATE_KEY to a protected private-key file.
+# [ ] Set private-key file permissions to 600.
+# [ ] Add EC2 host key to known_hosts.
+# [ ] Verify SSH connection.
+#
+# Example operational sequence:
+#
+# mkdir -p ~/.ssh
+# chmod 700 ~/.ssh
+# printf '%s\n' "$EC2_SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+# chmod 600 ~/.ssh/id_ed25519
+# ssh-keyscan -H "$EC2_HOST" >> ~/.ssh/known_hosts
+#
+# Use GitHub Secrets in the actual workflow.
+# Do not print private-key contents.
+#
+# ------------------------------------------------------------
+# 6.2 Refresh ECR imagePullSecret
+# ------------------------------------------------------------
+#
+# ECR authorization tokens expire after 12 hours.
+#
+# Before each deployment:
+# [ ] Authenticate AWS CLI.
+# [ ] Obtain a fresh ECR login password.
+# [ ] Update ecr-registry in the taskflow namespace.
+# [ ] Verify the Secret update succeeded.
+#
+# Refreshing the secret is mandatory.
+# Do not assume an old imagePullSecret will continue working.
+#
+# ------------------------------------------------------------
+# 6.3 Update Kubernetes images
+# ------------------------------------------------------------
+#
+# Update backend image:
+#
+# kubectl set image deployment/backend \
+#   backend=<ECR_BACKEND_REPO>:<GITHUB_SHA> \
+#   -n taskflow
+#
+# Update frontend image:
+#
+# kubectl set image deployment/frontend \
+#   frontend=<ECR_FRONTEND_REPO>:<GITHUB_SHA> \
+#   -n taskflow
+#
+# Use the actual container names from the Deployments.
+#
+# ------------------------------------------------------------
+# 6.4 Verify rollout
+# ------------------------------------------------------------
+#
+# Backend:
+#
+# kubectl rollout status deployment/backend \
+#   -n taskflow --timeout=300s
+#
+# Frontend:
+#
+# kubectl rollout status deployment/frontend \
+#   -n taskflow --timeout=300s
+#
+# Verify running images:
+#
+# kubectl get deployments -n taskflow
+# kubectl get pods -n taskflow
+#
+# ------------------------------------------------------------
+# 6.5 Health check
+# ------------------------------------------------------------
+#
+# Run an external health check:
+#
+# curl -f http://<EC2_ELASTIC_IP>/health
+#
+# Verify the frontend:
+#
+# http://<EC2_ELASTIC_IP>/
+#
+# Confirm the newly deployed change is visible.
+#
+# ------------------------------------------------------------
+# 6.6 CD security requirements
+# ------------------------------------------------------------
+#
+# - Never echo private keys.
+# - Never print AWS secrets.
+# - Use GitHub Secrets.
+# - Verify SSH host identity.
+# - Refresh ECR credentials before deployment.
+# - Deploy only after CI succeeds.
+# - Use SHA-based image tags.
+# - Keep backend and PostgreSQL private.
+#
+# ------------------------------------------------------------
+# 6.7 Milestone 6 completion gate
+# ------------------------------------------------------------
+#
+# [ ] CI succeeds before CD starts.
+# [ ] SSH connection succeeds.
+# [ ] SSH host verification works.
+# [ ] ECR credentials refresh successfully.
+# [ ] Backend image updates.
+# [ ] Frontend image updates.
+# [ ] Backend rollout succeeds.
+# [ ] Frontend rollout succeeds.
+# [ ] Running pods use the new SHA.
+# [ ] External health check succeeds.
+# [ ] New application change is visible.
+# [ ] Failed CI prevents deployment.
+#
+# ============================================================
+# MILESTONE 7 — DOCUMENTATION, LIFECYCLE AND CLEANUP
+# ============================================================
+#
+# OBJECTIVE:
+# Document the completed architecture and provide safe,
+# tested deployment and cleanup procedures.
+#
+# ------------------------------------------------------------
+# 7.1 Create deploy/up.sh
+# ------------------------------------------------------------
+#
+# Create the script only after the manual deployment process
+# has been completed and verified.
+#
+# It should:
+# - Verify AWS identity.
+# - Verify AWS region.
+# - Verify Terraform outputs.
+# - Verify EC2 connectivity.
+# - Verify k3s health.
+# - Refresh ECR imagePullSecret.
+# - Apply Kubernetes manifests.
+# - Wait for workloads.
+# - Verify application health.
+#
+# Do not automate unverified steps.
+#
+# ------------------------------------------------------------
+# 7.2 Create deploy/down.sh
+# ------------------------------------------------------------
+#
+# Cleanup must separate application shutdown from infrastructure
+# destruction.
+#
+# A. Application workload cleanup:
+#
+# - Stop or scale down frontend workloads when required.
+# - Stop or scale down backend workloads when required.
+# - Handle PostgreSQL deliberately.
+# - Preserve PostgreSQL PVC by default.
+# - Preserve database data by default.
+#
+# B. AWS infrastructure destruction:
+#
+# Before Terraform destroy:
+#
+# [ ] Decide whether PostgreSQL data must be retained.
+# [ ] Export the database if the data is needed.
+# [ ] Verify the export is readable.
+# [ ] Confirm where the export is stored.
+# [ ] Review Terraform destroy plan.
+# [ ] Confirm which EBS volumes will be deleted.
+# [ ] Confirm EIP cleanup.
+# [ ] Confirm ECR retention requirements.
+# [ ] Confirm IAM resource cleanup.
+#
+# IMPORTANT:
+# Terraform destroy can delete the EC2 instance and its root
+# EBS volume. PostgreSQL local-path PVC data on that volume
+# may be permanently lost.
+#
+# Export database data before destroying infrastructure
+# if it must be retained.
+#
+# NEVER delete PostgreSQL PVC or database data as part of
+# routine application cleanup.
+#
+# NEVER run:
+#
+# docker compose down -v
+#
+# unless intentionally deleting local Docker database volumes.
+#
+# ------------------------------------------------------------
+# 7.3 Verify cleanup
+# ------------------------------------------------------------
+#
+# After infrastructure destruction, inspect:
+#
+# - EC2 instances.
+# - EBS volumes.
+# - Elastic IP addresses.
+# - ECR repositories and stored images.
+# - IAM users, access keys, roles, and instance profiles.
+# - Security groups.
+#
+# Verify that no unintended billable resources remain.
+#
+# Do not assume Terraform destroy removed every resource.
+# Check AWS resources directly.
+#
+# ------------------------------------------------------------
+# 7.4 README requirements
+# ------------------------------------------------------------
+#
+# README.md must include:
+#
+# [ ] Project overview.
+# [ ] Technology stack.
+# [ ] Architecture diagram.
+# [ ] Local Docker Compose setup.
+# [ ] pytest instructions.
+# [ ] Test database isolation explanation.
+# [ ] Terraform setup.
+# [ ] AWS infrastructure description.
+# [ ] k3s installation steps.
+# [ ] Kubernetes deployment instructions.
+# [ ] Frontend and backend routing.
+# [ ] PostgreSQL persistence explanation.
+# [ ] CI pipeline diagram.
+# [ ] CD pipeline diagram.
+# [ ] ECR image workflow.
+# [ ] Trivy security scanning.
+# [ ] GitHub Secrets configuration.
+# [ ] SSH deployment explanation.
+# [ ] ADR-0001 link.
+# [ ] Security trade-offs.
+# [ ] Cost considerations.
+# [ ] Cleanup instructions.
+# [ ] Known limitations.
+# [ ] Screenshots of deployed application.
+#
+# ------------------------------------------------------------
+# 7.5 Required limitations in README
+# ------------------------------------------------------------
+#
+# Explicitly document:
+#
+# - Single-node k3s cluster.
+# - No Kubernetes high availability.
+# - PostgreSQL local-path storage is node-local.
+# - No automated database backup.
+# - Static IAM access keys are used.
+# - SSH port 22 is open to 0.0.0.0/0 for GitHub-hosted runners.
+# - Key-only SSH authentication is required.
+# - No automated key rotation.
+# - ECR image pull tokens expire after 12 hours.
+# - No observability stack.
+# - No disaster recovery design.
+# - Not production-ready.
+#
+# ------------------------------------------------------------
+# 7.6 Milestone 7 completion gate
+# ------------------------------------------------------------
+#
+# [ ] README complete.
+# [ ] ADR-0001 included.
+# [ ] Architecture diagram matches implementation.
+# [ ] up.sh tested.
+# [ ] down.sh tested safely.
+# [ ] Database export procedure documented.
+# [ ] PVC protection verified.
+# [ ] Terraform cleanup reviewed.
+# [ ] No secret files committed.
+# [ ] Known limitations documented honestly.
+# [ ] AWS resource cleanup verified.
+#
+# ============================================================
+# 8. COST MANAGEMENT
+# ============================================================
+#
+# Planned resources:
+#
+# - EC2 t3.small.
+# - EBS root volume.
+# - ECR image storage.
+# - Elastic IP.
+#
+# Cost depends on current AWS pricing, region, usage duration,
+# storage, and resource configuration.
+#
+# Cost-management actions:
+#
+# [ ] Configure AWS Budget notifications.
+# [ ] Review Cost Explorer regularly.
+# [ ] Stop EC2 when not working.
+# [ ] Understand EBS charges while EC2 is stopped.
+# [ ] Check Elastic IP charges and association.
+# [ ] Check ECR image storage costs.
+# [ ] Review resources before and after Terraform destroy.
+# [ ] Remove unused resources.
+#
+# Do not assume:
+# - A budget notification is a spending cap.
+# - Stopping EC2 removes all AWS charges.
+# - Terraform destroy automatically removes every resource.
+#
+# ============================================================
+# 9. SECURITY REQUIREMENTS
+# ============================================================
+#
+# IAM:
+# - Use least-privilege permissions.
+# - Store CI access keys in GitHub Secrets.
+# - Rotate access keys periodically.
+# - Protect Terraform state.
+# - Never commit credentials.
+#
+# SSH:
+# - Port 22 open to 0.0.0.0/0 for hosted-runner compatibility.
+# - Key-based authentication only.
+# - PasswordAuthentication disabled.
+# - Verify host identity.
+# - Consider fail2ban.
+# - Document the exposure and production alternatives.
+#
+# Kubernetes:
+# - Backend must remain internal.
+# - PostgreSQL must remain internal.
+# - Do not commit populated Kubernetes Secrets.
+# - Refresh ECR pull credentials before expiration.
+# - Do not expose Kubernetes API publicly.
+#
+# Docker:
+# - Scan images with Trivy.
+# - Use SHA-based tags.
+# - Pin third-party GitHub Actions to verified immutable SHAs.
+#
+# Database:
+# - Use generated credentials.
+# - Preserve PVC during routine cleanup.
+# - Export data before destructive infrastructure cleanup.
+# - Document the absence of automated backups.
+#
+# ============================================================
+# 10. ENGINEERING EXECUTION METHOD
+# ============================================================
+#
+# For every milestone:
+#
+# UNDERSTAND
+#     |
+#     v
+# DESIGN
+#     |
+#     v
+# IMPLEMENT
+#     |
+#     v
+# REVIEW
+#     |
+#     v
+# TEST
+#     |
+#     v
+# TROUBLESHOOT
+#     |
+#     v
+# VERIFY
+#
+# Working rules:
+#
+# 1. One milestone at a time.
+# 2. Do not skip verification gates.
+# 3. Understand each file before implementing it.
+# 4. Write implementation code and review it before execution.
+# 5. Review Terraform plans before applying infrastructure.
+# 6. Inspect Kubernetes events when workloads fail.
+# 7. Verify application behavior after every deployment.
+# 8. Never delete database data during routine cleanup.
+# 9. Do not assume a command succeeded without checking.
+# 10. Document important architecture decisions.
+#
+# ============================================================
+# 11. FINAL DEFINITION OF DONE
+# ============================================================
+#
+# LOCAL DEVELOPMENT:
+#
+# [ ] Docker Compose starts required services.
+# [ ] Frontend is reachable locally.
+# [ ] Backend health endpoint works.
+# [ ] PostgreSQL persists data.
+# [ ] Frontend can communicate with backend.
+#
+# TESTING:
+#
+# [ ] pytest -v passes.
+# [ ] Test database is isolated.
+# [ ] Development database remains unchanged.
+# [ ] API behavior is covered.
+#
+# INFRASTRUCTURE:
+#
+# [ ] Terraform provisions AWS resources.
+# [ ] EC2 runs in ap-southeast-2.
+# [ ] ECR repositories exist.
+# [ ] IAM permissions are reviewed.
+# [ ] Elastic IP is associated.
+# [ ] Terraform state is protected.
+#
+# KUBERNETES:
+#
+# [ ] k3s node is Ready.
+# [ ] PostgreSQL StatefulSet is Ready.
+# [ ] PostgreSQL PVC is Bound.
+# [ ] Backend Deployment is Ready.
+# [ ] Frontend Deployment is Ready.
+# [ ] Frontend Service is externally reachable.
+# [ ] Backend and PostgreSQL remain internal.
+# [ ] Application CRUD works end-to-end.
+#
+# CI:
+#
+# [ ] Pull requests run tests.
+# [ ] Main branch builds images.
+# [ ] Trivy scans images.
+# [ ] ECR receives SHA-tagged images.
+# [ ] Failed tests block publishing.
+#
+# CD:
+#
+# [ ] GitHub Actions connects through SSH.
+# [ ] SSH host verification works.
+# [ ] ECR pull secret refresh works.
+# [ ] Kubernetes Deployments update successfully.
+# [ ] Rollouts complete.
+# [ ] Health check passes.
+# [ ] New changes are visible in the application.
+#
+# SECURITY:
+#
+# [ ] No credentials committed.
+# [ ] Terraform state protected.
+# [ ] Trivy action pinned to verified SHA.
+# [ ] SSH key-only authentication enabled.
+# [ ] SSH exposure documented.
+# [ ] Backend and PostgreSQL are not publicly exposed.
+# [ ] ECR token expiration understood.
+# [ ] Kubernetes Secrets handled securely.
+#
+# DOCUMENTATION:
+#
+# [ ] README complete.
+# [ ] ADR-0001 included.
+# [ ] Architecture diagram accurate.
+# [ ] Limitations documented honestly.
+# [ ] Cleanup process documented.
+# [ ] Database export procedure documented.
+#
+# COST:
+#
+# [ ] AWS resources reviewed.
+# [ ] Unused billable resources removed.
+# [ ] Budget notifications monitored.
+#
+# ============================================================
+# 12. CURRENT EXECUTION POSITION
+# ============================================================
+#
+# CURRENT PRIORITY:
+#
+# Re-verify MILESTONE 1 against the actual current repository.
+#
+# Do not assume the previously reported 12/12 tests are still
+# passing until they have been run and verified.
+#
+# If M1 passes:
+#
+# NEXT:
+# MILESTONE 2 — AWS FOUNDATION AND TERRAFORM.
+#
+# First task:
+# M2.1 — Verify AWS CLI, Terraform, AWS identity, and region.
+#
+# Then:
+# M2.2 — Configure AWS Budget notifications.
+#
+# Then:
+# M2.3 — Generate SSH key and prepare Terraform configuration.
+#
+# Before terraform apply:
+# - Verify the real Ubuntu AMI ID.
+# - Confirm no aws_ami data source is used.
+# - Review IAM permissions.
+# - Review SSH security group exposure.
+# - Review Terraform state handling.
+# - Review estimated AWS costs.
+# - Review the complete Terraform plan.
+#
+# Do not advance to M3 until M2 is verified.
+#
+# ============================================================
+# END OF TASKFLOW — FINAL PLAN V3
+# ============================================================
