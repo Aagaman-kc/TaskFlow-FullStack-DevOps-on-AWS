@@ -6,8 +6,11 @@ how Terraform manages it, what went wrong, how we fixed it,
 and what we need to do next.
 
 **Project:** TaskFlow
+**Milestone:** AWS Infrastructure Provisioning
 **Region:** ap-southeast-2 (Sydney)
 **Infrastructure:** AWS + Terraform + EC2 + ECR + IAM
+**Tools:** PowerShell, Git, and GitHub
+**Learning approach:** Understand → Implement → Test → Troubleshoot → Verify
 **Status:** Terraform infrastructure provisioned and SSH verified
 
 ## IMPORTANT: SECURITY ACTION REQUIRED BEFORE CONTINUING
@@ -88,6 +91,14 @@ The application has three main components:
    - PostgreSQL
    - Psycopg 3
 
+Component responsibilities at a glance:
+
+| Component | Technology | Responsibility |
+|---|---|---|
+| Frontend | React, Vite, and Nginx | User interface and static-file/API routing |
+| Backend | Python and FastAPI | API endpoints and application logic |
+| Database | PostgreSQL and Psycopg 3 | Persistent task data |
+
 Our goal is to learn how to take an application from local
 development to a cloud deployment using real DevOps practices.
 
@@ -105,6 +116,49 @@ provisioning with Terraform.
 
 k3s and the Kubernetes application deployment are not installed
 yet.
+
+The broader project journey is:
+
+```mermaid
+flowchart TD
+    A[Local development] --> B[Docker Compose]
+    B --> C[Application testing]
+    C --> D[Terraform and AWS]
+    D --> E[Amazon ECR]
+    E --> F[Amazon EC2]
+    F --> G[k3s]
+    G --> H[Kubernetes deployment]
+    H --> I[GitHub Actions CI/CD]
+    I --> J[Cloud-hosted TaskFlow]
+```
+
+### Milestone status snapshot
+
+The following snapshot separates completed AWS foundation work
+from the application deployment work that remains:
+
+| Task | Status |
+|---|---|
+| Terraform configuration, formatting, and validation | Completed |
+| Terraform execution plan review and apply | Completed |
+| Backend and frontend ECR repositories | Created |
+| CI IAM user and policy | Created |
+| EC2 IAM role and instance profile | Created |
+| SSH key pair and Security Group | Created |
+| EC2 instance and Elastic IP | Running and associated |
+| AWS CLI installation on EC2 | Verified |
+| SSH connection to EC2 | Verified |
+| Credential rotation | Required before continuing |
+| k3s and Kubernetes workloads | Not started |
+| PostgreSQL StatefulSet and persistent storage | Not started |
+| Container images pushed to ECR | Not completed |
+| GitHub Actions CI and SSH-based CD | Not started |
+| Application health checks, HPA, Ingress, and observability | Not started |
+
+Terraform validation and successful provisioning do not mean
+that the application has been deployed. The EC2 machine is ready
+for the next stage, but k3s and the TaskFlow workloads still need
+to be installed and verified.
 
 ## 2. ARCHITECTURE
 
@@ -233,6 +287,63 @@ Terraform does not simply execute commands from top to bottom.
 It builds a dependency graph and determines the order in which
 resources should be created.
 
+### Core Terraform concepts
+
+| Concept | Meaning |
+|---|---|
+| Provider | Plugin that lets Terraform communicate with a platform such as AWS |
+| Resource | Infrastructure object Terraform creates or manages |
+| Data source | Reads information about infrastructure that already exists |
+| Variable | Input value used to parameterize configuration |
+| Output | Exposes a useful value after provisioning |
+| State | Records Terraform's view of the resources it manages |
+| Plan | Shows proposed infrastructure changes before they are applied |
+| Apply | Executes the reviewed changes |
+| Destroy | Removes managed resources and can cause data loss |
+
+Terraform's lifecycle can be summarized as:
+
+```mermaid
+flowchart TD
+    A[Terraform .tf files] --> B[AWS provider]
+    A --> C[Dependency graph]
+    D[Terraform state] --> C
+    E[Existing AWS infrastructure] --> D
+    B --> F[AWS APIs]
+    C --> G[Execution plan]
+    G --> H{Plan reviewed?}
+    H -- No --> A
+    H -- Yes --> I[terraform apply]
+    I --> J[Updated AWS resources]
+    I --> K[Updated Terraform state]
+```
+
+The diagram is conceptual. Terraform calculates dependencies from
+references and state; it does not simply execute configuration
+blocks from top to bottom.
+
+For this project, the major dependency relationships can be
+visualized as:
+
+```mermaid
+flowchart TD
+    VPC[Default VPC data source] --> SUBNET[Default subnet data source]
+    SUBNET --> EC2[EC2 instance]
+    SG[Security Group] --> EC2
+    KEY[EC2 key pair] --> EC2
+    ROLE[EC2 IAM role] --> PROFILE[EC2 instance profile]
+    PROFILE --> EC2
+    ECR1[Backend ECR repository]
+    ECR2[Frontend ECR repository]
+    ADDRESS[Elastic IP allocation] --> EIP[EIP association]
+    EC2 --> EIP
+    EIP --> PUBLIC[Stable public endpoint]
+```
+
+This is a simplified relationship diagram, not Terraform's
+generated dependency graph. Resource references in the actual
+configuration determine the graph Terraform uses.
+
 ## 4. TERRAFORM PROJECT STRUCTURE
 
 Our Terraform directory contains the infrastructure definition.
@@ -321,6 +432,26 @@ A saved Terraform execution plan.
 It may contain sensitive information.
 Do not commit or publicly share it.
 
+### File purpose and Git tracking summary
+
+| Path | Purpose | Normally tracked by Git? |
+|---|---|---|
+| `main.tf` | AWS resources and data sources | Yes |
+| `variables.tf` | Input variable declarations | Yes |
+| `outputs.tf` | Useful values Terraform displays after provisioning | Yes |
+| `terraform.tfvars` | Actual local variable values; may contain sensitive data | No |
+| `terraform.tfvars.example` | Placeholder values and required variable names | Yes |
+| `.gitignore` | Excludes sensitive and generated files | Yes |
+| `.terraform.lock.hcl` | Locks provider selections and checksums | Yes |
+| `.terraform/` | Downloaded providers and local metadata | No |
+| `terraform.tfstate` and backups | Terraform's infrastructure state | No |
+| `tfplan` / `*.tfplan` | Saved execution plan; may contain sensitive values | No |
+
+The example variable file should contain placeholders only.
+The lock file is different from the downloaded `.terraform/`
+directory: commit the lock file for consistent provider selection,
+but do not commit the downloaded working directory.
+
 ## 5. TERRAFORM CONFIGURATION
 
 ### 5.1 Terraform and provider requirements
@@ -362,6 +493,25 @@ During initialization, Terraform downloaded AWS provider
 version 5.100.0.
 
 The lock file records the selected provider version.
+
+Representative requirements block:
+
+```hcl
+terraform {
+  required_version = ">= 1.5.0"
+
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 5.0"
+    }
+  }
+}
+```
+
+The version constraint allows compatible AWS provider releases
+in the 5.x line. The lock file records the exact provider version
+selected during initialization.
 
 ### 5.2 AWS provider configuration
 
@@ -440,6 +590,53 @@ The SSH public key is provided through the local Terraform
 variable configuration.
 
 The actual private key must remain on the developer's computer.
+
+Representative variable declarations:
+
+```hcl
+variable "region" {
+  description = "AWS region"
+  type        = string
+  default     = "ap-southeast-2"
+}
+
+variable "project" {
+  description = "Project name"
+  type        = string
+  default     = "taskflow"
+}
+
+variable "instance_type" {
+  description = "EC2 instance type"
+  type        = string
+  default     = "t3.small"
+}
+
+variable "ubuntu_ami" {
+  description = "Ubuntu AMI ID"
+  type        = string
+}
+
+variable "ssh_public_key" {
+  description = "SSH public key for EC2 access"
+  type        = string
+}
+```
+
+An example `terraform.tfvars` file should use placeholders rather
+than real credentials or private key material:
+
+```hcl
+region         = "ap-southeast-2"
+project        = "taskflow"
+instance_type  = "t3.small"
+ubuntu_ami     = "YOUR_VERIFIED_UBUNTU_AMI_ID"
+ssh_public_key = "YOUR_PUBLIC_SSH_KEY"
+```
+
+The `ssh_public_key` value is public-key material. The matching
+private key must remain local and must never be copied into
+Terraform variables, GitHub source files, or a public repository.
 
 ### 5.4 Why did we hardcode the Ubuntu AMI?
 
@@ -585,6 +782,82 @@ A Security Group is stateful:
 return traffic for an allowed connection is automatically
 permitted.
 
+Representative security-group structure:
+
+```hcl
+resource "aws_security_group" "node" {
+  name   = "${var.project}-sg"
+  vpc_id = data.aws_vpc.default.id
+
+  ingress {
+    description = "SSH access"
+    from_port   = 22
+    to_port     = 22
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  ingress {
+    description = "HTTP access"
+    from_port   = 80
+    to_port     = 80
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  egress {
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+}
+```
+
+This example reflects the lab's current broad inbound rules.
+For a real deployment, narrow SSH ingress to trusted addresses
+or use a managed access method such as Systems Manager.
+
+Representative default VPC and subnet lookups:
+
+```hcl
+data "aws_vpc" "default" {
+  default = true
+}
+
+data "aws_subnets" "default" {
+  filter {
+    name   = "vpc-id"
+    values = [data.aws_vpc.default.id]
+  }
+}
+```
+
+The EC2 configuration in this learning setup uses the first
+subnet returned by the subnet data source. For a more deliberate
+design, choose a subnet and Availability Zone explicitly and
+confirm the selection before applying Terraform.
+
+The current public SSH rule is a lab trade-off, not a recommended
+production default. Restrict its source CIDR where possible or
+consider AWS Systems Manager Session Manager or a runner with
+controlled, static egress.
+
+The network relationship can be summarized as:
+
+```mermaid
+flowchart LR
+    U[Internet] --> E[Elastic IP]
+    E --> SG[EC2 Security Group]
+    SG --> EC2[EC2 instance in a VPC subnet]
+    EC2 --> K3S[Future k3s cluster]
+    SG -. allows SSH 22 and HTTP 80 .-> EC2
+```
+
+This shows the intended access path, not every AWS network
+component. The security-group rules and subnet selection must
+be verified in the actual Terraform configuration and plan.
+
 ## 7. AMAZON ECR
 
 ECR stands for Elastic Container Registry.
@@ -684,6 +957,50 @@ However, this is not a complete security audit.
 
 Our future GitHub Actions pipeline will also use Trivy
 to scan container images.
+
+Representative repository configuration:
+
+```hcl
+resource "aws_ecr_repository" "backend" {
+  name                 = "${var.project}-backend"
+  image_tag_mutability = "MUTABLE"
+
+  image_scanning_configuration {
+    scan_on_push = true
+  }
+}
+
+resource "aws_ecr_repository" "frontend" {
+  name                 = "${var.project}-frontend"
+  image_tag_mutability = "MUTABLE"
+
+  image_scanning_configuration {
+    scan_on_push = true
+  }
+}
+```
+
+The exact resource definitions should be checked against the
+Terraform files before applying changes. ECR push and deployment
+are separate stages: creating repositories does not build or
+publish images.
+
+The intended image workflow is:
+
+```mermaid
+flowchart LR
+    A[GitHub Actions] --> B[Run tests]
+    B --> C[Build frontend and backend images]
+    C --> D[Scan images with Trivy]
+    D --> E[Push tagged images to ECR]
+    E --> F[EC2 pulls images using its instance role]
+    F --> G[k3s deploys the workloads]
+```
+
+Use commit-SHA tags to make deployed images traceable to source
+revisions. Mutable tags such as `latest` can be useful during
+development, but they make it harder to determine which image
+was deployed at a particular time.
 
 ## 8. IAM — IDENTITY AND ACCESS MANAGEMENT
 
@@ -886,6 +1203,90 @@ keys directly on the EC2 instance.
 That is a much better design than storing static AWS
 credentials inside the server.
 
+The two AWS identities have separate jobs:
+
+```mermaid
+flowchart LR
+    GHA[GitHub Actions] --> CI[IAM CI user]
+    CI --> PUSH[ECR push permissions]
+    EC2[EC2 instance] --> PROFILE[Instance profile]
+    PROFILE --> ROLE[EC2 IAM role]
+    ROLE --> PULL[ECR read permissions]
+```
+
+The EC2 instance should use its role's temporary credentials
+for image pulls. Do not copy the CI user's static access keys
+onto the EC2 host.
+
+Representative least-privilege CI policy structure:
+
+```hcl
+data "aws_iam_policy_document" "ci_ecr" {
+  statement {
+    sid       = "GetAuthorizationToken"
+    effect    = "Allow"
+    actions   = ["ecr:GetAuthorizationToken"]
+    resources = ["*"]
+  }
+
+  statement {
+    sid    = "RepositoryImageOperations"
+    effect = "Allow"
+    actions = [
+      "ecr:BatchCheckLayerAvailability",
+      "ecr:CompleteLayerUpload",
+      "ecr:InitiateLayerUpload",
+      "ecr:PutImage",
+      "ecr:UploadLayerPart"
+    ]
+    resources = [
+      aws_ecr_repository.backend.arn,
+      aws_ecr_repository.frontend.arn
+    ]
+  }
+}
+```
+
+`ecr:GetAuthorizationToken` requires `"*"` as its resource scope.
+Repository operations can be limited to the TaskFlow repository
+ARNs. Add read actions only if the CI workflow actually needs to
+pull or inspect images, and review the final policy before use.
+
+Representative EC2 trust relationship and role attachment:
+
+```hcl
+data "aws_iam_policy_document" "ec2_assume_role" {
+  statement {
+    actions = ["sts:AssumeRole"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["ec2.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_iam_role" "ec2" {
+  name               = "${var.project}-ec2-role"
+  assume_role_policy = data.aws_iam_policy_document.ec2_assume_role.json
+}
+
+resource "aws_iam_role_policy_attachment" "ecr_read" {
+  role       = aws_iam_role.ec2.name
+  policy_arn = "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly"
+}
+
+resource "aws_iam_instance_profile" "ec2" {
+  name = "${var.project}-ec2-profile"
+  role = aws_iam_role.ec2.name
+}
+```
+
+The trust policy answers who can assume the role. The attached
+permission policy answers what the role can do. The instance
+profile is the EC2 attachment mechanism; it is not itself an
+IAM role.
+
 ## 9. SSH KEY PAIR
 
 SSH stands for Secure Shell.
@@ -938,6 +1339,30 @@ Local Windows Machine
 
 The private key must never be uploaded to GitHub or
 shared publicly.
+
+An Ed25519 key pair can be generated from PowerShell with:
+
+```powershell
+ssh-keygen -t ed25519 -f .\taskflow-key -N ''
+```
+
+The `-f` argument chooses the output path. `-N ''` requests an
+empty passphrase; quoting can behave differently between shells,
+so confirm the generated key and public-key file before using
+them. Keep the private key local and protected.
+
+Useful checks:
+
+```powershell
+Get-Content .\taskflow-key.pub
+ssh-keygen -y -f .\taskflow-key
+ssh -i .\taskflow-key ubuntu@YOUR_EC2_IP
+```
+
+The first command displays the public key. The second derives a
+public key from the private key so the pair can be compared. The
+last command attempts the SSH connection; replace the placeholder
+with the current EC2 address.
 
 ### 9.1 What happened during SSH troubleshooting?
 
@@ -1009,6 +1434,23 @@ They serve different purposes.
 
 The private key was subsequently exposed, so generate
 another fresh key pair before continuing.
+
+The SSH authentication sequence is:
+
+```mermaid
+sequenceDiagram
+    participant Developer as Developer SSH client
+    participant EC2 as EC2 host
+    Developer->>EC2: Initiate SSH connection
+    EC2->>Developer: Request public-key authentication
+    Developer->>EC2: Prove possession of private key
+    EC2->>EC2: Match public key in authorized_keys
+    EC2-->>Developer: Establish SSH session
+```
+
+This sequence is separate from SSH host-key verification:
+the client key authenticates the user, while the host key helps
+the client verify which server it reached.
 
 ## 10. AMAZON EC2
 
@@ -1145,6 +1587,51 @@ user_data_replace_on_change = false
 This means changing user data does not automatically
 force instance replacement through this setting.
 
+Representative EC2 configuration:
+
+```hcl
+resource "aws_instance" "node" {
+  ami                    = var.ubuntu_ami
+  instance_type          = var.instance_type
+  subnet_id              = data.aws_subnets.default.ids[0]
+  vpc_security_group_ids = [aws_security_group.node.id]
+  iam_instance_profile   = aws_iam_instance_profile.ec2.name
+  key_name               = aws_key_pair.ci.key_name
+
+  root_block_device {
+    volume_size           = 20
+    volume_type           = "gp3"
+    delete_on_termination = true
+  }
+
+  user_data_replace_on_change = false
+}
+```
+
+This is a representative excerpt, not a guarantee that every
+line matches the current repository configuration. In
+particular, review the AMI, subnet, key, IAM profile, and disk
+settings in the actual Terraform plan before applying changes.
+
+The bootstrap user data installs the AWS CLI but does not install
+k3s. A representative script outline is:
+
+```bash
+#!/bin/bash
+apt-get update -y
+apt-get install -y curl unzip
+curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" \
+  -o "awscliv2.zip"
+unzip awscliv2.zip
+./aws/install
+rm -rf aws awscliv2.zip
+```
+
+Bootstrap scripts run on the instance during initialization.
+Check cloud-init logs and verify installed tools on the host;
+do not infer successful installation only from a completed
+Terraform apply.
+
 ## 11. ELASTIC IP
 
 An Elastic IP is a static public IPv4 address allocated
@@ -1178,6 +1665,35 @@ the Elastic IP with the replacement instance.
 
 This gives us a stable public endpoint for the future
 TaskFlow deployment.
+
+An Elastic IP is a stable address, not a health check or
+load balancer. The application still needs to be running and
+reachable through the Security Group and Kubernetes service.
+
+Representative allocation and association:
+
+```hcl
+resource "aws_eip" "node" {
+  domain = "vpc"
+}
+
+resource "aws_eip_association" "node" {
+  instance_id   = aws_instance.node.id
+  allocation_id = aws_eip.node.id
+}
+```
+
+The Elastic IP and its association are separate Terraform
+resources. The association connects the stable address to the
+instance, and can be updated when the instance is replaced.
+
+```mermaid
+flowchart LR
+    U[Internet user] --> E[Elastic IP]
+    E --> S[EC2 Security Group]
+    S --> I[EC2 instance]
+    I --> K[Future k3s services]
+```
 
 ## 12. TERRAFORM COMMANDS WE USED
 
@@ -1584,6 +2100,17 @@ We used Windows PowerShell for the Terraform workflow.
 Some commands commonly used in Linux terminals are not
 built into standard PowerShell.
 
+Common command equivalents:
+
+| Linux command | PowerShell equivalent | Use |
+|---|---|---|
+| `touch file.txt` | `New-Item file.txt -ItemType File` | Create a file |
+| `cat file.txt` | `Get-Content file.txt` | Read a file |
+| `grep pattern file.txt` | `Select-String pattern file.txt` | Search file contents |
+| `rm file.txt` | `Remove-Item file.txt` | Remove a file |
+| `ls` | `Get-ChildItem` | List directory contents |
+| `pwd` | `Get-Location` | Print the current directory |
+
 For example:
 
 ```text
@@ -1795,6 +2322,23 @@ If credentials or state were committed previously:
 Removing a secret from the latest version of a file
 does not make an exposed credential safe again.
 
+The safe Git workflow for infrastructure changes is:
+
+```mermaid
+flowchart LR
+    W[Review working-tree changes] --> S[Stage intended files]
+    S --> C[Review staged diff]
+    C --> V[Verify no secrets or state files are staged]
+    V --> M[Commit]
+    M --> P[Push]
+```
+
+For example, `git add .` stages every eligible change, so inspect
+`git status` and the staged diff before committing. Do not rely
+only on the filename or `.gitignore`; confirm that Terraform
+state, real variable files, saved plans, and private keys are
+not tracked.
+
 ## 16. WHAT WE HAVE CREATED IN AWS
 
 Our successful Terraform apply created 13 resources.
@@ -1836,6 +2380,40 @@ terraform state list
 
 This is the source of truth for the resources currently
 tracked by this Terraform working directory.
+
+### Verify AWS resources directly
+
+Terraform state reports what this working directory tracks.
+AWS CLI inspection checks what the current AWS identity can
+see in the selected region. Both views are useful; neither
+should be substituted for reviewing the other.
+
+List ECR repositories:
+
+```powershell
+aws ecr describe-repositories --region ap-southeast-2
+```
+
+List running EC2 instances:
+
+```powershell
+aws ec2 describe-instances `
+  --region ap-southeast-2 `
+  --filters "Name=instance-state-name,Values=running"
+```
+
+Also useful:
+
+```powershell
+terraform output
+terraform state list
+terraform state show RESOURCE_ADDRESS
+```
+
+Avoid printing sensitive outputs in recorded terminals, screenshots,
+chat messages, or logs. A successful `terraform apply` only confirms
+the planned infrastructure operations completed; it does not prove
+that k3s, PostgreSQL, the application, or CI/CD is healthy.
 
 ## 17. WHAT IS WORKING RIGHT NOW?
 
@@ -1992,6 +2570,29 @@ memory pressure:
 Do not add extra infrastructure components without
 understanding their resource requirements.
 
+### 18.6 Why this lab does not use EKS, RDS, or GitHub OIDC
+
+The original managed-Kubernetes approach required AWS account
+capabilities that are restricted in this environment. The
+learning plan therefore uses single-node k3s on EC2 rather than
+EKS. This keeps the exercise within the available account
+constraints and the approximate low-cost lab budget; it does not
+provide EKS's managed control plane or high-availability design.
+
+PostgreSQL is planned as a Kubernetes StatefulSet with
+node-local storage so the project can practice StatefulSets,
+Services, PVCs, and storage behavior. This is a learning choice,
+not a claim that self-managed PostgreSQL is operationally
+equivalent to RDS. It requires separate backup, restore, upgrade,
+and availability work.
+
+GitHub OIDC is not available under the current account
+restrictions, so the existing plan uses a dedicated IAM user
+whose credentials are stored as GitHub Actions secrets. This
+creates a credential-rotation responsibility. Prefer short-lived
+federated credentials when the account and workflow can support
+them.
+
 ## 19. NEXT STEPS
 
 Before continuing to k3s, complete the security cleanup.
@@ -2140,6 +2741,24 @@ ECR authentication tokens expire after 12 hours.
 
 Refresh the image-pull secret before every deployment.
 
+The planned CI and CD responsibilities are distinct:
+
+```mermaid
+flowchart LR
+    DEV[Developer] --> REPO[GitHub repository]
+    REPO --> ACTIONS[GitHub Actions]
+    ACTIONS --> CI[CI: test, build, scan, and push]
+    CI --> ECR[Amazon ECR]
+    ACTIONS --> CD[CD: connect to EC2 and update workloads]
+    ECR --> NODE[EC2 / k3s pulls images]
+    CD --> NODE
+    NODE --> HEALTH[Wait for rollout and check health]
+```
+
+CI produces and publishes artifacts. CD changes the running
+deployment and verifies the result. A successful image push
+alone does not prove that the application is healthy.
+
 ### M7 — DOCUMENTATION AND FINAL VERIFICATION
 
 Document:
@@ -2167,6 +2786,25 @@ It does not provide:
 - A complete observability stack.
 - Production-grade credential rotation.
 - Production-grade network isolation.
+
+### Future production-oriented improvements
+
+These are future evaluation areas, not features that are already
+implemented in the current lab:
+
+- Add Horizontal Pod Autoscaling only after defining resource
+  requests, limits, and meaningful scaling metrics.
+- Evaluate Ingress and TLS routing after the basic ServiceLB
+  path is understood and verified.
+- Introduce Kubernetes RBAC and review service-account
+  permissions.
+- Add centralized logs, metrics, and alerting.
+- Establish and test PostgreSQL backup and restore procedures.
+- Revisit secret storage and rotation; do not treat GitHub
+  repository secrets as a complete production secrets platform.
+- Review resource limits and the EC2 sizing against observed
+  workload behavior.
+- Evaluate durable storage that survives node replacement.
 
 ## 21. IMPORTANT CLEANUP WARNINGS
 
@@ -2256,6 +2894,27 @@ service discovery, deployments, storage, and application
 management.
 
 Every resource should have a clear purpose.
+
+### Concepts practiced in this milestone
+
+| Concept | What this milestone demonstrates |
+|---|---|
+| Infrastructure as Code | Describe infrastructure in reviewable configuration |
+| Terraform provider | Connect Terraform to AWS |
+| Resources and data sources | Distinguish managed infrastructure from lookups |
+| Variables and outputs | Parameterize configuration and expose useful values |
+| Terraform state | Track the relationship between configuration and resources |
+| Execution plan | Review proposed changes before applying them |
+| VPC and subnet | Place compute resources within AWS networking |
+| ECR | Store container images in a private registry |
+| IAM user and role | Give CI and EC2 distinct AWS identities |
+| Trust and permission policies | Separate who can assume an identity from what it can do |
+| SSH keys | Authenticate a user and verify a remote host |
+| Security Group | Control instance network traffic |
+| EC2 and EBS | Provide compute and root storage |
+| Elastic IP | Keep a stable public address for the instance |
+| User data | Bootstrap an instance during initialization |
+| Git | Review and version-control infrastructure changes |
 
 ## 23. FINAL SUMMARY
 
