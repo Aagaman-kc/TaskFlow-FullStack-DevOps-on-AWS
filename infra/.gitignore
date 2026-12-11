@@ -1,0 +1,16 @@
+# Terraform state files — contain secrets (IAM access key) in plaintext
+*.tfstate
+*.tfstate.*
+*.tfstate.backup
+
+# Terraform plan files — binary, environment-specific
+tfplan
+*.tfplan
+
+# Terraform provider plugins — downloaded by `terraform init`, ~80 MB
+.terraform/
+.terraform.lock.hcl
+
+# Variable files with real values — may contain SSH public key
+terraform.tfvars
+*.auto.tfvars
