@@ -13,7 +13,7 @@ services:
       timeout: 3s
       retries: 10
 
-  app:
+  backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -35,7 +35,7 @@ services:
     ports:
       - "8080:80"
     depends_on:
-      app:
+      backend:
         condition: service_healthy
 
 volumes:
