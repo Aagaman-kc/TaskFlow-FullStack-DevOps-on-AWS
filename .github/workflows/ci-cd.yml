@@ -62,7 +62,7 @@ jobs:
         run: docker build -t ${{ vars.ECR_BACKEND_REPO }}:${{ github.sha }} ./backend
 
       - name: Trivy scan backend
-        uses: aquasecurity/trivy-action@<YOUR_REAL_40_CHAR_SHA>
+        uses: aquasecurity/a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8
         with:
           image-ref: ${{ vars.ECR_BACKEND_REPO }}:${{ github.sha }}
           severity: CRITICAL
@@ -76,7 +76,7 @@ jobs:
         run: docker build -t ${{ vars.ECR_FRONTEND_REPO }}:${{ github.sha }} ./frontend
 
       - name: Trivy scan frontend
-        uses: aquasecurity/trivy-action@<YOUR_REAL_40_CHAR_SHA>
+        uses: aquasecurity/a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8
         with:
           image-ref: ${{ vars.ECR_FRONTEND_REPO }}:${{ github.sha }}
           severity: CRITICAL
