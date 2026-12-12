@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: taskdb_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend dependencies
+        run: pip install -r backend/requirements.txt
+      - name: Run pytest
+        env:
+          DATABASE_URL: postgresql://postgres:test@localhost:5432/taskdb_test
+        run: pytest -v
+
+  build-and-push:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Login to ECR
+        run: |
+          aws ecr get-login-password --region ${{ secrets.AWS_REGION }} | \
+            docker login --username AWS --password-stdin \
+            $(echo ${{ secrets.ECR_BACKEND_REPO }} | cut -d/ -f1)
+
+      - name: Build backend
+        run: docker build -t ${{ secrets.ECR_BACKEND_REPO }}:${{ github.sha }} ./backend
+
+      - name: Trivy scan backend
+        uses: aquasecurity/trivy-action@TRIVY_SHA_HERE
+        with:
+          image-ref: ${{ secrets.ECR_BACKEND_REPO }}:${{ github.sha }}
+          severity: CRITICAL
+          exit-code: "1"
+          ignore-unfixed: true
+
+      - name: Push backend
+        run: docker push ${{ secrets.ECR_BACKEND_REPO }}:${{ github.sha }}
+
+      - name: Build frontend
+        run: docker build -t ${{ secrets.ECR_FRONTEND_REPO }}:${{ github.sha }} ./frontend
+
+      - name: Trivy scan frontend
+        uses: aquasecurity/trivy-action@TRIVY_SHA_HERE
+        with:
+          image-ref: ${{ secrets.ECR_FRONTEND_REPO }}:${{ github.sha }}
+          severity: CRITICAL
+          exit-code: "1"
+          ignore-unfixed: true
+
+      - name: Push frontend
+        run: docker push ${{ secrets.ECR_FRONTEND_REPO }}:${{ github.sha }}
