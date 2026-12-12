@@ -114,8 +114,7 @@ The frontend, backend, and PostgreSQL workloads run inside the k3s cluster on EC
 
 GitHub Actions automates application testing, image building, vulnerability scanning, and image publishing. The deployment workflow updates the Kubernetes workloads after the preceding stages succeed.
 
-<!-- Add your GitHub Actions pipeline screenshot here -->
-<!-- Example: docs/image/github-actions-pipeline.png -->
+![Github action complete ecr push and cicd](docs/image/ci-cd-complete-run.png)
 
 ## ⚡ Local Development
 
