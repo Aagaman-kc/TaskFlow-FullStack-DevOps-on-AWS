@@ -85,3 +85,50 @@ jobs:
 
       - name: Push frontend
         run: docker push ${{ vars.ECR_FRONTEND_REPO }}:${{ github.sha }}
+  deploy:
+    needs: build-and-push
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Setup SSH
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          echo "${{ secrets.EC2_SSH_PRIVATE_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H ${{ secrets.EC2_HOST }} >> ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Refresh ECR pull secret on EC2
+        run: |
+          ssh -i ~/.ssh/id_ed25519 ${{ vars.EC2_USER }}@${{ secrets.EC2_HOST }} "
+            TOKEN=\$(aws ecr get-login-password --region ${{ vars.AWS_REGION }})
+            kubectl create secret docker-registry ecr-registry \
+              --docker-server=$(echo ${{ vars.ECR_BACKEND_REPO }} | cut -d/ -f1) \
+              --docker-username=AWS \
+              --docker-password=\$TOKEN \
+              -n taskflow \
+              --dry-run=client -o yaml | kubectl apply -f -
+          "
+
+      - name: Deploy new SHA
+        run: |
+          ssh -i ~/.ssh/id_ed25519 ${{ vars.EC2_USER }}@${{ secrets.EC2_HOST }} "
+            kubectl set image deployment/backend backend=${{ vars.ECR_BACKEND_REPO }}:${{ github.sha }} -n taskflow &&
+            kubectl set image deployment/frontend frontend=${{ vars.ECR_FRONTEND_REPO }}:${{ github.sha }} -n taskflow &&
+            kubectl rollout status deployment/backend -n taskflow --timeout=300s &&
+            kubectl rollout status deployment/frontend -n taskflow --timeout=300s
+          "
+
+      - name: Health check
+        run: |
+          for i in $(seq 1 12); do
+            if curl -sf "http://${{ secrets.EC2_HOST }}/health" > /dev/null; then
+              echo "Health check passed"
+              exit 0
+            fi
+            echo "Attempt $i failed, retrying in 5s..."
+            sleep 5
+          done
+          echo "Health check failed after 60s"
+          exit 1
