@@ -90,11 +90,22 @@ jobs:
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
+      - name: Verify SSH key in secret
+        run: |
+          echo "=== Byte count ==="
+          echo -n "${{ secrets.EC2_SSH_PRIVATE_KEY }}" | wc -c
+          echo "=== Line count ==="
+          echo "${{ secrets.EC2_SSH_PRIVATE_KEY }}" | wc -l
+          echo "=== First line ==="
+          echo "${{ secrets.EC2_SSH_PRIVATE_KEY }}" | head -1
+          echo "=== Last line ==="
+          echo "${{ secrets.EC2_SSH_PRIVATE_KEY }}" | tail -1
       - name: Setup SSH
         run: |
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
           echo "${{ secrets.EC2_SSH_PRIVATE_KEY }}" > ~/.ssh/id_ed25519
+          sed -i 's/\r$//' ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
           ssh-keyscan -H ${{ secrets.EC2_HOST }} >> ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
