@@ -50,38 +50,38 @@ jobs:
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ secrets.AWS_REGION }}
+          aws-region: ${{ vars.AWS_REGION }}
 
       - name: Login to ECR
         run: |
-          aws ecr get-login-password --region ${{ secrets.AWS_REGION }} | \
+          aws ecr get-login-password --region ${{ vars.AWS_REGION }} | \
             docker login --username AWS --password-stdin \
-            $(echo ${{ secrets.ECR_BACKEND_REPO }} | cut -d/ -f1)
+            $(echo ${{ vars.ECR_BACKEND_REPO }} | cut -d/ -f1)
 
       - name: Build backend
-        run: docker build -t ${{ secrets.ECR_BACKEND_REPO }}:${{ github.sha }} ./backend
+        run: docker build -t ${{ vars.ECR_BACKEND_REPO }}:${{ github.sha }} ./backend
 
       - name: Trivy scan backend
-        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8
+        uses: aquasecurity/trivy-action@<YOUR_REAL_40_CHAR_SHA>
         with:
-          image-ref: ${{ secrets.ECR_BACKEND_REPO }}:${{ github.sha }}
+          image-ref: ${{ vars.ECR_BACKEND_REPO }}:${{ github.sha }}
           severity: CRITICAL
           exit-code: "1"
           ignore-unfixed: true
 
       - name: Push backend
-        run: docker push ${{ secrets.ECR_BACKEND_REPO }}:${{ github.sha }}
+        run: docker push ${{ vars.ECR_BACKEND_REPO }}:${{ github.sha }}
 
       - name: Build frontend
-        run: docker build -t ${{ secrets.ECR_FRONTEND_REPO }}:${{ github.sha }} ./frontend
+        run: docker build -t ${{ vars.ECR_FRONTEND_REPO }}:${{ github.sha }} ./frontend
 
       - name: Trivy scan frontend
-        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8
+        uses: aquasecurity/trivy-action@<YOUR_REAL_40_CHAR_SHA>
         with:
-          image-ref: ${{ secrets.ECR_FRONTEND_REPO }}:${{ github.sha }}
+          image-ref: ${{ vars.ECR_FRONTEND_REPO }}:${{ github.sha }}
           severity: CRITICAL
           exit-code: "1"
           ignore-unfixed: true
 
       - name: Push frontend
-        run: docker push ${{ secrets.ECR_FRONTEND_REPO }}:${{ github.sha }}
+        run: docker push ${{ vars.ECR_FRONTEND_REPO }}:${{ github.sha }}
